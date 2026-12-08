@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Galaxy: an N-body simulation</title>
+  <meta name="description" content="A browser port of a CPSC 112 assignment: a thousand stars orbit a supermassive black hole, go supernova, and get eaten.">
+  <meta property="og:title" content="Galaxy: an N-body simulation">
+  <meta property="og:description" content="A thousand stars orbit a supermassive black hole, go supernova, and get eaten.">
+  <meta property="og:url" content="https://codey-m.github.io/nbody/">
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="../styles.css">
+  <script src="universes.js"></script>
+  <style>
+    main { max-width: 820px; }
+    .sim { position: relative; background: #05060a; border-radius: 12px; overflow: hidden; aspect-ratio: 1; }
+    canvas { display: block; width: 100%; height: 100%; }
+    .controls { display: flex; flex-wrap: wrap; gap: .75rem 1.25rem; align-items: center; margin: 1rem 0 .5rem; }
+    .controls button, .controls select {
+      font: inherit; padding: .4rem .9rem; border-radius: 999px; border: 1px solid var(--line);
+      background: var(--card); color: var(--fg); cursor: pointer;
+    }
+    .controls button:hover, .controls select:hover { border-color: var(--accent); }
+    .controls label { display: flex; gap: .5rem; align-items: center; }
+    .stats { display: flex; flex-wrap: wrap; gap: .4rem 1.25rem; font-variant-numeric: tabular-nums; color: var(--muted); margin: 0; padding: 0; list-style: none; }
+    .stats b { color: var(--fg); font-weight: 600; }
+    details { margin-top: 2rem; }
+    summary { cursor: pointer; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <main>
+    <p><a href="../">← Home</a></p>
+    <h1>Galaxy</h1>
+    <p class="tagline">A thousand stars orbit a supermassive black hole. Now and then one goes supernova and collapses into a black hole, a pulsar, or a neutron star. Black holes swallow anything they touch.</p>
+
+    <div class="sim">
+      <canvas id="sky" width="1000" height="1000" role="img"
+        aria-label="Animated simulation: stars orbiting a central black hole, viewed from above."></canvas>
+    </div>
+
+    <div class="controls">
+      <button id="play" type="button">Pause</button>
+      <button id="reset" type="button">Restart</button>
+      <label>Universe
+        <select id="universe">
+          <option value="galaxy">Spiral galaxy (1,000 bodies)</option>
+          <option value="chaos">Chaos (601 bodies)</option>
+        </select>
+      </label>
+      <label>Speed
+        <input id="speed" type="range" min="1" max="6" value="1" aria-describedby="speed-out">
+        <output id="speed-out">1×</output>
+      </label>
+    </div>
+
+    <ul class="stats" aria-label="Current counts">
+      <li>Time <b id="t">0.00</b> years</li>
+      <li>Stars <b id="n-star">0</b></li>
+      <li>Black holes <b id="n-bh">0</b></li>
+      <li>Pulsars <b id="n-pulsar">0</b></li>
+      <li>Neutron stars <b id="n-neutron">0</b></li>
+      <li>Swallowed <b id="n-eaten">0</b></li>
+    </ul>
+    <p id="announce" class="muted" aria-live="polite"></p>
+
+    <details>
+      <summary>How it works</summary>
+      <p>Each step lasts 25,000 seconds of simulated time. Every body first adds up the pull of every other body (Newton's law, G m₁m₂ / r²). Then each one updates its velocity from that force and moves. The run covers five years, about 6,300 steps.</p>
+      <p>Each step, any star has a 1 in 20,000 chance of going supernova. It swells for ten steps, and its final size decides what it becomes: the largest collapse into black holes, middling ones into pulsars, the rest into neutron stars. A black hole swallows any body closer than half the larger of the two sizes, taking its mass.</p>
+      <p>I ported this from a Java assignment in CPSC 112, Yale's intro Java course, where students build the Star, Pulsar and Black Hole classes on top of a shared Body class. The N-body base comes from Princeton's COS 126. The chaos universe is by Erik Keselica (COS 126, Spring 2007). <a href="https://github.com/codey-m/cpsc112/tree/main/nbody">Java source</a></p>
+    </details>
+  </main>
+
+  <script>
+  (function () {
+    const G = 6.67e-11, DT = 25000, T_END = 157788000, SCALE = 0.042;
+    const NOVA_RATE = 1.2, NOVA_GROWTH = Math.pow(NOVA_RATE, 10);
+    const YEAR = 365.25 * 86400;
+
+    const canvas = document.getElementById("sky");
+    const ctx = canvas.getContext("2d");
+    const W = canvas.width;
+
+    // Star tints stand in for the assignment's star images.
+    const TINT = { star: "255,244,214", star1: "255,214,150", star2: "190,214,255", star3: "255,170,130", star4: "235,235,255" };
+
+    let bodies = [], R = 1, t = 0, eaten = 0, running = true, finished = false, stepsPerFrame = 1;
+
+    // ---- Body types, following Body / Star / BlackHole / Pulsar / Neutron.java ----
+    function fromFile(row, R, kind) {
+      const [rx, ry, vx, vy, mass, image] = row;
+      const size = Math.random() * SCALE * R;
+      return { kind, image, rx, ry, vx, vy, mass, fx: 0, fy: 0, size, maxSize: SCALE * R,
+               removed: false, startNova: false, novaCount: 0, pulse: 0, rev: false };
+    }
+    function fromParams(b, kind) {
+      const n = { kind, image: kind, rx: b.rx, ry: b.ry, vx: b.vx, vy: b.vy, mass: b.mass, fx: b.fx, fy: b.fy,
+                  size: SCALE * R, maxSize: SCALE * R, removed: false, pulse: 0, rev: false };
+      if (kind === "blackhole" || kind === "neutron") n.size *= 0.5;
+      return n;
+    }
+
+    function load(name) {
+      const U = window.UNIVERSES[name];
+      R = U.R;
+      bodies = U.bodies.map((row, i) => fromFile(row, R, i === 0 ? "blackhole" : "star"));
+      t = 0; eaten = 0; finished = false;
+      document.getElementById("announce").textContent = "";
+      updateStats();
+    }
+
+    function step() {
+      const N = bodies.length;
+      for (let i = 0; i < N; i++) {
+        const a = bodies[i];
+        if (a.removed) continue;
+        a.fx = 0; a.fy = 0;
+        for (let j = 0; j < N; j++) {
+          const b = bodies[j];
+          if (i === j || b.removed) continue;
+          const dx = b.rx - a.rx, dy = b.ry - a.ry;
+          const r = Math.sqrt(dx * dx + dy * dy);
+          if (r === 0) continue;
+          const F = G * a.mass * b.mass / (r * r);
+          a.fx += F * dx / r; a.fy += F * dy / r;
+          if (a.kind === "blackhole" && r < Math.max(a.size / 2, b.size / 2)) {
+            b.removed = true; a.size += b.size / 1000; a.mass += b.mass; eaten++;
+          }
+        }
+      }
+      for (let i = 0; i < N; i++) {
+        let b = bodies[i];
+        if (b.removed) continue;
+        if (b.kind === "star" && ["blackhole", "neutron", "pulsar"].includes(b.image)) {
+          b = bodies[i] = fromParams(b, b.image);
+        }
+        b.vx += DT * b.fx / b.mass; b.vy += DT * b.fy / b.mass;
+        b.rx += DT * b.vx; b.ry += DT * b.vy;
+        if (b.kind === "star") {
+          if (b.startNova) {
+            if (b.novaCount === 10) {
+              if (b.size > 0.8 * b.maxSize * NOVA_GROWTH) b.image = "blackhole";
+              else if (b.size > 0.4 * b.maxSize * NOVA_GROWTH) b.image = "pulsar";
+              else b.image = "neutron";
+            } else { b.size *= NOVA_RATE; b.novaCount++; }
+          } else if (Math.random() > 0.99995) b.startNova = true;
+        } else if (b.kind === "pulsar") {
+          if (++b.pulse === 10) { b.rev = !b.rev; b.pulse = 0; }
+        }
+      }
+      t += DT;
+    }
+
+    // ---- Drawing ----
+    const bg = document.createElement("canvas");
+    bg.width = bg.height = W;
+    (function paintBackground() {
+      const g = bg.getContext("2d");
+      g.fillStyle = "#05060a"; g.fillRect(0, 0, W, W);
+      for (let k = 0; k < 700; k++) {
+        const a = Math.random() * 0.5 + 0.1;
+        g.fillStyle = `rgba(255,255,255,${a})`;
+        g.fillRect(Math.random() * W, Math.random() * W, Math.random() < 0.9 ? 1 : 2, 1);
+      }
+    })();
+
+    const px = (x) => (x + R) / (2 * R) * W;
+    const py = (y) => (R - y) / (2 * R) * W;
+    const ps = (s) => s / (2 * R) * W;
+
+    function glow(x, y, r, rgb, core) {
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, `rgba(255,255,255,${core})`);
+      g.addColorStop(0.25, `rgba(${rgb},0.9)`);
+      g.addColorStop(1, `rgba(${rgb},0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI); ctx.fill();
+    }
+
+    function draw() {
+      ctx.drawImage(bg, 0, 0);
+      ctx.globalCompositeOperation = "lighter";
+      for (const b of bodies) {
+        if (b.removed || b.kind === "blackhole") continue;
+        const x = px(b.rx), y = py(b.ry), r = Math.max(1.2, ps(b.size) / 2);
+        if (x < -r || y < -r || x > W + r || y > W + r) continue;
+        if (b.kind === "star") glow(x, y, r, b.startNova ? "255,200,120" : TINT[b.image] || TINT.star, b.startNova ? 1 : 0.9);
+        else if (b.kind === "neutron") glow(x, y, Math.max(2, r), "150,200,255", 1);
+        else if (b.kind === "pulsar") {
+          glow(x, y, r * 0.5, "170,220,255", 1);
+          ctx.strokeStyle = "rgba(170,220,255,0.55)"; ctx.lineWidth = 2;
+          const ang = b.rev ? Math.PI / 4 : -Math.PI / 4, L = r * 1.6;
+          ctx.beginPath();
+          ctx.moveTo(x - Math.cos(ang) * L, y - Math.sin(ang) * L);
+          ctx.lineTo(x + Math.cos(ang) * L, y + Math.sin(ang) * L);
+          ctx.stroke();
+        }
+      }
+      ctx.globalCompositeOperation = "source-over";
+      for (const b of bodies) {
+        if (b.removed || b.kind !== "blackhole") continue;
+        const x = px(b.rx), y = py(b.ry), r = Math.max(3, ps(b.size) / 2);
+        const g = ctx.createRadialGradient(x, y, r * 0.55, x, y, r * 1.5);
+        g.addColorStop(0, "rgba(255,150,60,0.9)");
+        g.addColorStop(0.35, "rgba(255,110,40,0.35)");
+        g.addColorStop(1, "rgba(255,110,40,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(x, y, r * 1.5, 0, 2 * Math.PI); ctx.fill();
+        ctx.fillStyle = "#000";
+        ctx.beginPath(); ctx.arc(x, y, r * 0.6, 0, 2 * Math.PI); ctx.fill();
+      }
+    }
+
+    function updateStats() {
+      const c = { star: 0, blackhole: 0, pulsar: 0, neutron: 0 };
+      for (const b of bodies) if (!b.removed) c[b.kind]++;
+      document.getElementById("t").textContent = (t / YEAR).toFixed(2);
+      document.getElementById("n-star").textContent = c.star;
+      document.getElementById("n-bh").textContent = c.blackhole;
+      document.getElementById("n-pulsar").textContent = c.pulsar;
+      document.getElementById("n-neutron").textContent = c.neutron;
+      document.getElementById("n-eaten").textContent = eaten;
+      return c;
+    }
+
+    let frame = 0;
+    function loop() {
+      if (running && !finished) {
+        for (let k = 0; k < stepsPerFrame && t < T_END; k++) step();
+        if (t >= T_END) {
+          finished = true;
+          const c = updateStats();
+          document.getElementById("announce").textContent =
+            `Five years done. ${c.star} stars remain, ${c.blackhole} black holes, ${c.pulsar} pulsars, ${c.neutron} neutron stars; ${eaten} bodies swallowed.`;
+          playBtn.textContent = "Run again";
+        }
+        if (++frame % 6 === 0) updateStats();
+      }
+      draw();
+      requestAnimationFrame(loop);
+    }
+
+    const playBtn = document.getElementById("play");
+    playBtn.addEventListener("click", () => {
+      if (finished) { load(universe.value); running = true; }
+      else running = !running;
+      playBtn.textContent = running ? "Pause" : "Play";
+    });
+    document.getElementById("reset").addEventListener("click", () => {
+      load(universe.value); running = true; playBtn.textContent = "Pause";
+    });
+    const universe = document.getElementById("universe");
+    universe.addEventListener("change", () => { load(universe.value); running = true; playBtn.textContent = "Pause"; });
+    const speed = document.getElementById("speed");
+    speed.addEventListener("input", () => {
+      stepsPerFrame = +speed.value;
+      document.getElementById("speed-out").textContent = speed.value + "×";
+    });
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) { running = false; playBtn.textContent = "Play"; }
+    load("galaxy");
+    requestAnimationFrame(loop);
+  })();
+  </script>
+</body>
+</html>

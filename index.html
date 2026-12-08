@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cody Murphey</title>
+  <meta name="description" content="Learning experiences for teaching AI, math and data science.">
+  <meta property="og:title" content="Cody Murphey">
+  <meta property="og:description" content="Learning experiences for teaching AI, math and data science.">
+  <meta property="og:url" content="https://codey-m.github.io/">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="content.js"></script>
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <img id="photo" class="photo" width="140" height="140" alt="" hidden>
+      <div>
+        <h1 id="name"></h1>
+        <p id="tagline" class="tagline"></p>
+        <nav id="links" aria-label="Elsewhere"></nav>
+      </div>
+    </header>
+
+    <section aria-labelledby="about-h">
+      <h2 id="about-h">About</h2>
+      <p id="about"></p>
+    </section>
+
+    <section aria-labelledby="projects-h">
+      <h2 id="projects-h">Projects</h2>
+      <ul id="projects" class="cards"></ul>
+    </section>
+
+    <section id="playlist-section" aria-labelledby="playlist-h">
+      <h2 id="playlist-h"></h2>
+      <p id="playlist-note" class="muted"></p>
+      <div id="playlist"></div>
+    </section>
+
+    <footer><p class="muted">© <span id="year"></span> <span id="footer-name"></span></p></footer>
+  </main>
+
+  <script>
+  (function () {
+    const S = window.SITE;
+    const $ = (id) => document.getElementById(id);
+    const el = (tag, attrs = {}, text) => {
+      const n = document.createElement(tag);
+      for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+      if (text) n.textContent = text;
+      return n;
+    };
+
+    $("name").textContent = S.name;
+    $("footer-name").textContent = S.name;
+    $("year").textContent = new Date().getFullYear();
+    $("tagline").textContent = S.tagline;
+    $("about").textContent = S.about;
+    if (S.photo?.src) {
+      const img = $("photo");
+      img.src = S.photo.src;
+      img.alt = S.photo.alt || "";
+      img.hidden = false;
+    }
+
+    const LABELS = { linkedin: "LinkedIn", github: "GitHub", email: "Email", bluesky: "Bluesky",
+      x: "X", instagram: "Instagram", mastodon: "Mastodon", website: "Website" };
+    for (const [key, url] of Object.entries(S.links)) {
+      if (!url) continue;
+      const href = key === "email" && !url.startsWith("mailto:") ? "mailto:" + url : url;
+      const a = el("a", { href }, LABELS[key] || key);
+      if (key === "mastodon") a.setAttribute("rel", "me");
+      $("links").append(a);
+    }
+
+    for (const p of S.projects) {
+      const li = el("li", { class: "card" });
+      li.append(el("h3", {}, p.title), el("p", {}, p.blurb));
+      if (p.tags?.length) {
+        const t = el("p", { class: "tags" });
+        p.tags.forEach((tag) => t.append(el("span", {}, tag)));
+        li.append(t);
+      }
+      const acts = el("p", { class: "actions" });
+      if (p.live) acts.append(el("a", { href: p.live }, "Open"));
+      if (p.code) acts.append(el("a", { href: p.code }, "Code"));
+      li.append(acts);
+      $("projects").append(li);
+    }
+
+    function embedFor(url) {
+      try {
+        const u = new URL(url);
+        if (u.hostname.endsWith("spotify.com")) {
+          const m = u.pathname.match(/(playlist|album)\/([A-Za-z0-9]+)/);
+          if (m) return { src: `https://open.spotify.com/embed/${m[1]}/${m[2]}`, h: 152 };
+        }
+        if (u.hostname === "music.apple.com") {
+          return { src: url.replace("music.apple.com", "embed.music.apple.com"), h: 450 };
+        }
+        if (u.hostname.includes("youtube.com") && u.searchParams.get("list")) {
+          return { src: `https://www.youtube-nocookie.com/embed/videoseries?list=${u.searchParams.get("list")}`, h: 315 };
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    const pl = S.playlist;
+    const embed = pl?.url && embedFor(pl.url);
+    if (!pl?.url) {
+      $("playlist-section").hidden = true;
+    } else {
+      $("playlist-h").textContent = pl.title || "Playlist";
+      $("playlist-note").textContent = pl.note || "";
+      if (embed) {
+        $("playlist").append(el("iframe", { src: embed.src, height: embed.h, loading: "lazy",
+          title: pl.title || "Playlist", allow: "autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" }));
+      }
+      const link = el("p", { class: "muted" });
+      link.append(el("a", { href: pl.url }, "Open the playlist"));
+      $("playlist").append(link);
+    }
+  })();
+  </script>
+</body>
+</html>
