@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where does the pixel go?</title>
+
+<style>
+  *{box-sizing:border-box}
+  :root{--ink:#182632;--mute:#3d4f5c;--line:#c5d0d6;--wash:#f2f7f6;--acc:#0b6e66;--a:#c2255c;--b:#1864ab;--c:#2b8a3e;--focus:#1d5fb4}
+  body{margin:0;background:#fff;color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+  main{max-width:64rem;margin:0 auto;padding:clamp(1rem,4vw,2rem)}
+  h1{font-size:clamp(1.4rem,3vw,1.9rem);line-height:1.2;margin:0 0 .5rem}
+  p{margin:.4rem 0}
+  .prompt{max-width:72ch;color:var(--mute)}
+  .tasks{display:flex;flex-wrap:wrap;gap:.5rem;margin:.8rem 0}
+  button{font:inherit;min-height:44px;padding:.35rem .9rem;border-radius:.45rem;border:1px solid var(--acc);background:#fff;color:var(--acc);cursor:pointer}
+  button[aria-pressed=true],button.primary{background:var(--acc);color:#fff}
+  button.small{min-height:36px;padding:.2rem .6rem}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+  .goal{margin:.4rem 0 .8rem;padding:.6rem .9rem;border-left:4px solid var(--acc);background:var(--wash)}
+  #work{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1.2rem;align-items:start}
+  #stage{border:1px solid var(--line);border-radius:.7rem;padding:.5rem;background:#fff}
+  canvas{display:block;width:100%;height:auto}
+  .steps{display:grid;gap:.5rem}
+  .step{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;padding:.45rem .6rem;border:1px solid var(--line);border-radius:.5rem}
+  .step b{min-width:1.4em}
+  .step select,.step input{font:inherit;min-height:36px;border:1px solid var(--line);border-radius:.35rem;padding:0 .3rem}
+  .step input{width:5.2em}
+  .step label{font-size:.9rem;color:var(--mute);display:flex;gap:.25rem;align-items:center}
+  .row{display:flex;flex-wrap:wrap;gap:.5rem;margin:.6rem 0}
+  .mat{font:15px/1.4 ui-monospace,Menlo,monospace;border-collapse:collapse;margin:.3rem 0}
+  .mat td{padding:.1rem .6rem;text-align:right;border-left:1px solid transparent}
+  .mat tr td:first-child{border-left:2px solid var(--ink)}
+  .mat tr td:last-child{border-right:2px solid var(--ink)}
+  table.lm{border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.92rem;margin-top:.4rem}
+  table.lm th,table.lm td{padding:.2rem .55rem;border-bottom:1px solid var(--line);text-align:right}
+  table.lm th:first-child,table.lm td:first-child{text-align:left}
+  .verdict{font-weight:700;margin-top:.5rem}
+  .sw{display:inline-block;width:.8em;height:.8em;border-radius:50%;margin-right:.35em;vertical-align:-1px}
+  .sr{position:absolute;left:-9999px}
+  @media (max-width:48rem){#work{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Where does the pixel go?</h1>
+  <p class="prompt">Each operation moves every pixel by a matrix acting on its coordinates (x, y), with the origin at the image's top-left pixel and y pointing down. Rotation and scaling act about that origin. Stack up to four operations; they apply from top to bottom, and the box below shows the single 2 × 3 matrix they add up to.</p>
+  <div class="tasks" role="group" aria-label="Choose a target">
+    <button type="button" data-task="spin" aria-pressed="true">Turn it in place</button>
+    <button type="button" data-task="shrink" aria-pressed="false">Shrink toward the tail</button>
+    <button type="button" data-task="mirror" aria-pressed="false">Mirror it</button>
+    <button type="button" data-task="free" aria-pressed="false">Free play</button>
+  </div>
+  <p class="goal" id="goal"></p>
+  <div id="work">
+    <div id="stage"><canvas id="cv" width="720" height="720" role="img" aria-label="The zebra photograph after your operations, with three landmarks and their targets"></canvas></div>
+    <div>
+      <div class="steps" id="steps"></div>
+      <div class="row">
+        <button type="button" id="add" class="small">Add a step</button>
+        <button type="button" id="rev" class="small">Reverse the order</button>
+        <button type="button" id="clear" class="small">Clear</button>
+      </div>
+      <p style="margin-bottom:0"><b>Total matrix M</b>, as OpenCV's warpAffine takes it</p>
+      <table class="mat" id="mat" aria-label="Total 2 by 3 matrix"></table>
+      <table class="lm" aria-label="Landmarks">
+        <thead><tr><th scope="col">Landmark</th><th scope="col">Now at</th><th scope="col">Target</th></tr></thead>
+        <tbody id="lm"></tbody>
+      </table>
+      <p class="verdict" id="verdict" role="status"></p>
+    </div>
+  </div>
+  <noscript><p>This activity needs JavaScript. Rotation about the origin swings the photograph around its top-left corner; to turn it about its centre (180, 180), translate by (−180, −180), rotate, then translate by (180, 180).</p></noscript>
+</main>
+<script>
+(() => {
+  const $ = s => document.querySelector(s), D = Math.PI / 180;
+  const LM = [{name: 'Nose', p: [32, 166], col: 'var(--a)', hex: '#c2255c', shape: 'circle'},
+              {name: 'Front hoof', p: [165, 283], col: 'var(--b)', hex: '#1864ab', shape: 'square'},
+              {name: 'Tail tip', p: [322, 240], col: 'var(--c)', hex: '#2b8a3e', shape: 'triangle'}];
+  const OPS = {
+    translate: {label: 'Translate', params: [['tx', 'x by', 0], ['ty', 'y by', 0]], m: q => [[1, 0, q.tx], [0, 1, q.ty]]},
+    rotate: {label: 'Rotate', params: [['th', 'degrees', 30]], m: q => { const c = Math.cos(q.th * D), s = Math.sin(q.th * D); return [[c, s, 0], [-s, c, 0]]; }},
+    scale: {label: 'Scale', params: [['sx', 'x by', 0.5], ['sy', 'y by', 0.5]], m: q => [[q.sx, 0, 0], [0, q.sy, 0]]},
+    shear: {label: 'Shear', params: [['k', 'k', 0.5]], m: q => [[1, q.k, 0], [0, 1, 0]]}
+  };
+  const mul = (A, B) => [0, 1].map(i => [0, 1, 2].map(j => A[i][0] * B[0][j] + A[i][1] * B[1][j] + (j === 2 ? A[i][2] : 0)));
+  const I = [[1, 0, 0], [0, 1, 0]];
+  const T = (x, y) => [[1, 0, x], [0, 1, y]], R = th => OPS.rotate.m({th}), S = (a, b) => [[a, 0, 0], [0, b, 0]];
+  const chain = (...ms) => ms.reduce((acc, m) => mul(m, acc), I);
+  const ap = (M, [x, y]) => [M[0][0] * x + M[0][1] * y + M[0][2], M[1][0] * x + M[1][1] * y + M[1][2]];
+  const TASKS = {
+    spin: {goal: 'Turn the zebra a quarter turn counterclockwise about the centre of the photograph, (180, 180), so each landmark lands in its dashed target.', M: chain(T(-180, -180), R(90), T(180, 180)), start: [['rotate', {th: 90}]]},
+    shrink: {goal: 'Shrink the zebra to half size toward its tail tip: the tail tip stays where it is and everything else moves halfway toward it.', M: chain(T(-322, -240), S(0.5, 0.5), T(322, 240)), start: [['scale', {sx: 0.5, sy: 0.5}]]},
+    mirror: {goal: 'Mirror the photograph left to right so it still fills the same square, with the zebra facing the other way.', M: chain(S(-1, 1), T(360, 0)), start: [['scale', {sx: -1, sy: 1}]]},
+    free: {goal: 'Free play: stack any operations and watch where the landmarks go.', M: null, start: [['rotate', {th: 30}]]}
+  };
+  let task = 'spin', steps = [];
+
+  const img = new Image(); img.src = 'zebra.jpg'; img.onload = draw;
+
+  function total() { return steps.reduce((acc, s) => mul(OPS[s.op].m(s.q), acc), I); }
+
+  function renderSteps() {
+    const box = $('#steps'); box.innerHTML = '';
+    steps.forEach((s, i) => {
+      const d = document.createElement('div'); d.className = 'step';
+      const opts = Object.entries(OPS).map(([k, o]) => `<option value="${k}"${k === s.op ? ' selected' : ''}>${o.label}</option>`).join('');
+      d.innerHTML = `<b>${i + 1}.</b><select aria-label="Step ${i + 1} operation">${opts}</select>` +
+        OPS[s.op].params.map(([k, lab]) => `<label>${lab}<input type="number" step="any" data-k="${k}" value="${s.q[k]}" aria-label="Step ${i + 1} ${OPS[s.op].label} ${lab}"></label>`).join('') +
+        `<button type="button" class="small" data-up aria-label="Move step ${i + 1} up"${i ? '' : ' disabled'}>↑</button><button type="button" class="small" data-del aria-label="Remove step ${i + 1}">✕</button>`;
+      d.querySelector('select').addEventListener('change', e => { const op = e.target.value; s.op = op; s.q = Object.fromEntries(OPS[op].params.map(([k, , v]) => [k, v])); renderSteps(); draw(); });
+      d.querySelectorAll('input').forEach(inp => inp.addEventListener('input', () => { const v = parseFloat(inp.value); if (isFinite(v)) { s.q[inp.dataset.k] = v; draw(); } }));
+      d.querySelector('[data-up]').addEventListener('click', () => { [steps[i - 1], steps[i]] = [steps[i], steps[i - 1]]; renderSteps(); draw(); });
+      d.querySelector('[data-del]').addEventListener('click', () => { steps.splice(i, 1); renderSteps(); draw(); });
+      box.appendChild(d);
+    });
+    $('#add').disabled = steps.length >= 4;
+  }
+
+  const cv = $('#cv'), ctx = cv.getContext('2d'), W0 = -360, SPAN = 900, sc = cv.width / SPAN;
+  const toC = ([x, y]) => [(x - W0) * sc, (y - W0) * sc];
+  function mark(p, lm, filled) {
+    const [x, y] = toC(p), r = 9;
+    ctx.beginPath();
+    if (lm.shape === 'circle') ctx.arc(x, y, r, 0, 7);
+    else if (lm.shape === 'square') ctx.rect(x - r, y - r, 2 * r, 2 * r);
+    else { ctx.moveTo(x, y - r - 2); ctx.lineTo(x + r + 1, y + r); ctx.lineTo(x - r - 1, y + r); ctx.closePath(); }
+    if (filled) { ctx.fillStyle = lm.hex; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = '#fff'; ctx.stroke(); }
+    else { ctx.setLineDash([4, 3]); ctx.lineWidth = 2.5; ctx.strokeStyle = lm.hex; ctx.stroke(); ctx.setLineDash([]); }
+  }
+  function draw() {
+    const M = total(), tgt = TASKS[task].M;
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#f7f9fa'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.strokeStyle = '#e3e8eb'; ctx.lineWidth = 1;
+    for (let v = -360; v <= 540; v += 60) { const [a] = toC([v, 0]); ctx.beginPath(); ctx.moveTo(a, 0); ctx.lineTo(a, cv.height); ctx.stroke(); ctx.beginPath(); ctx.moveTo(0, a); ctx.lineTo(cv.width, a); ctx.stroke(); }
+    const [ox, oy] = toC([0, 0]);
+    ctx.strokeStyle = '#8a98a2'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox, cv.height); ctx.moveTo(0, oy); ctx.lineTo(cv.width, oy); ctx.stroke();
+    ctx.globalAlpha = .16; if (img.complete) ctx.drawImage(img, ox, oy, 360 * sc, 360 * sc); ctx.globalAlpha = 1;
+    ctx.setLineDash([6, 4]); ctx.strokeStyle = '#8a98a2'; ctx.strokeRect(ox, oy, 360 * sc, 360 * sc); ctx.setLineDash([]);
+    ctx.save();
+    ctx.setTransform(sc * M[0][0], sc * M[1][0], sc * M[0][1], sc * M[1][1], sc * (M[0][2] - W0), sc * (M[1][2] - W0));
+    if (img.complete) ctx.drawImage(img, 0, 0, 360, 360);
+    ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 1 / sc;
+    for (let v = 0; v <= 360; v += 60) { ctx.beginPath(); ctx.moveTo(v, 0); ctx.lineTo(v, 360); ctx.moveTo(0, v); ctx.lineTo(360, v); ctx.stroke(); }
+    ctx.strokeStyle = '#182632'; ctx.lineWidth = 2 / sc; ctx.strokeRect(0, 0, 360, 360);
+    ctx.restore();
+    ctx.fillStyle = '#182632'; ctx.beginPath(); ctx.arc(ox, oy, 5, 0, 7); ctx.fill();
+    ctx.font = '600 15px system-ui,sans-serif'; ctx.fillText('origin (0, 0)', ox + 8, oy - 8);
+    const now = LM.map(l => ap(M, l.p)), want = tgt ? LM.map(l => ap(tgt, l.p)) : null;
+    if (want) LM.forEach((l, i) => mark(want[i], l, false));
+    LM.forEach((l, i) => mark(now[i], l, true));
+
+    const f = v => (Math.abs(v) < 5e-4 ? 0 : v).toFixed(Math.abs(v) >= 100 ? 1 : 2);
+    $('#mat').innerHTML = M.map(r => `<tr>${r.map(v => `<td>${f(v)}</td>`).join('')}</tr>`).join('');
+    const pt = p => `(${Math.round(p[0])}, ${Math.round(p[1])})`;
+    $('#lm').innerHTML = LM.map((l, i) => `<tr><td><span class="sw" style="background:${l.hex}${l.shape === 'square' ? ';border-radius:2px' : ''}"></span>${l.name}</td><td>${pt(now[i])}</td><td>${want ? pt(want[i]) : '–'}</td></tr>`).join('');
+    let v = '';
+    if (want) {
+      const err = Math.max(...now.map((p, i) => Math.hypot(p[0] - want[i][0], p[1] - want[i][1])));
+      v = err < 3 ? `All three landmarks are on target, with ${steps.length} step${steps.length === 1 ? '' : 's'}.` : `Off target: the farthest landmark is ${Math.round(err)} pixels from where it should be.`;
+    }
+    $('#verdict').textContent = v;
+  }
+
+  function setTask(t) {
+    task = t;
+    document.querySelectorAll('[data-task]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.task === t)));
+    $('#goal').textContent = TASKS[t].goal;
+    steps = TASKS[t].start.map(([op, q]) => ({op, q: {...q}}));
+    renderSteps(); draw();
+  }
+  document.querySelectorAll('[data-task]').forEach(b => b.addEventListener('click', () => setTask(b.dataset.task)));
+  $('#add').addEventListener('click', () => { if (steps.length < 4) { steps.push({op: 'translate', q: {tx: 0, ty: 0}}); renderSteps(); draw(); } });
+  $('#rev').addEventListener('click', () => { steps.reverse(); renderSteps(); draw(); });
+  $('#clear').addEventListener('click', () => { steps = []; renderSteps(); draw(); });
+
+  /* checks */
+  const C = chain(T(-180, -180), R(37), T(180, 180)), c = ap(C, [180, 180]);
+  document.body.dataset.checkCenter = Math.hypot(c[0] - 180, c[1] - 180) < 1e-9 ? 'ok' : 'fail';
+  const a = ap(chain(R(90), T(50, 0)), [10, 20]), b = ap(chain(T(50, 0), R(90)), [10, 20]);
+  document.body.dataset.checkOrder = Math.hypot(a[0] - b[0], a[1] - b[1]) > 1 ? 'ok' : 'fail';
+  setTask('spin');
+})();
+</script>
+</body>
+</html>

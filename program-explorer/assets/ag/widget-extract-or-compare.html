@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Extract once or compare everything?</title>
+
+<style>
+  *{box-sizing:border-box}
+  :root{--ink:#182632;--mute:#3d4f5c;--line:#c5d0d6;--wash:#f6f4f7;--p1:#c42e6b;--p2:#2f6f4f;--code:#5c6b75;--focus:#1d5fb4}
+  body{margin:0;background:#fff;color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+  main{max-width:62rem;margin:0 auto;padding:clamp(1rem,4vw,2rem)}
+  h1{font-size:clamp(1.4rem,3vw,1.9rem);line-height:1.2;margin:0 0 .5rem}
+  .prompt{max-width:70ch;color:var(--mute);margin:.4rem 0}
+  .controls{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin:.8rem 0;padding:.6rem .9rem;border:1px solid var(--line);border-radius:.6rem}
+  .controls label{font-weight:700}
+  .controls input{flex:1 1 12rem;accent-color:var(--p1)}
+  .val{font-variant-numeric:tabular-nums;font-weight:700;min-width:2em}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+  #plans{display:grid;grid-template-columns:1fr 1fr;gap:1rem}
+  figure{margin:0;border:1px solid var(--line);border-radius:.7rem;padding:.6rem .7rem;background:#fff}
+  figcaption{font-weight:700}
+  figcaption small{display:block;font-weight:400;color:var(--mute)}
+  .count{font:700 1.6rem/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;margin-top:.3rem}
+  .p1 .count{color:var(--p1)} .p2 .count{color:var(--p2)}
+  svg{display:block;width:100%;height:auto}
+  svg text{font:12px system-ui,sans-serif;fill:var(--ink)}
+  #grow{margin-top:1rem}
+  @media (max-width:40rem){#plans{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Extract once or compare everything?</h1>
+  <p class="prompt">A photo app looks for duplicate photos across a user's albums, and its model can read only one or two albums at a time. Plan 1 sends every pair of albums to the model, including each album with itself. Plan 2 asks the model once per album to describe each photo, and code compares the descriptions. Each line below is one model call.</p>
+  <div class="controls">
+    <label for="n">Albums</label>
+    <input id="n" type="range" min="2" max="16" step="1" value="8">
+    <span class="val" id="n-val" aria-hidden="true">8</span>
+  </div>
+  <div id="plans">
+    <figure class="p1"><figcaption>Plan 1: compare every pair<small>model calls</small></figcaption><div class="count" id="c1"></div>
+      <svg id="s1" viewBox="0 0 300 300" role="img" aria-labelledby="s1t"><title id="s1t">Albums on a ring, a line for every pair</title></svg></figure>
+    <figure class="p2"><figcaption>Plan 2: extract once, compare in code<small>model calls</small></figcaption><div class="count" id="c2"></div>
+      <svg id="s2" viewBox="0 0 300 300" role="img" aria-labelledby="s2t"><title id="s2t">Albums on a ring, one line each into code</title></svg></figure>
+  </div>
+  <svg id="grow" viewBox="0 0 640 170" role="img" aria-labelledby="gt"><title id="gt">Model calls against albums for both plans</title></svg>
+  <p id="status" role="status" style="position:absolute;left:-9999px"></p>
+  <noscript><p>This picture needs JavaScript. With 8 albums, plan 1 makes 36 model calls and plan 2 makes 8.</p></noscript>
+</main>
+<script>
+(() => {
+  const $ = s => document.querySelector(s), NS = 'http://www.w3.org/2000/svg';
+  const p1 = n => n * (n + 1) / 2, p2 = n => n;
+  const add = (svg, n, a, t) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (t != null) e.textContent = t; svg.appendChild(e); return e; };
+  const clear = svg => svg.querySelectorAll(':not(title)').forEach(x => x.remove());
+  const ring = (n, cx, cy, r) => Array.from({length: n}, (_, i) => { const a = -Math.PI / 2 + 2 * Math.PI * i / n; return [cx + r * Math.cos(a), cy + r * Math.sin(a), a]; });
+
+  function draw() {
+    const n = +$('#n').value; $('#n-val').textContent = n; $('#n').setAttribute('aria-valuetext', n + ' albums');
+    const s1 = $('#s1'), s2 = $('#s2'); clear(s1); clear(s2);
+    const A = ring(n, 150, 150, 112), op = Math.max(.25, Math.min(.8, 6 / n));
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++)
+      add(s1, 'line', {x1: A[i][0], y1: A[i][1], x2: A[j][0], y2: A[j][1], stroke: 'var(--p1)', 'stroke-width': 1.4, 'stroke-opacity': op});
+    for (const [x, y, a] of A) add(s1, 'circle', {cx: x + 15 * Math.cos(a), cy: y + 15 * Math.sin(a), r: 9, fill: 'none', stroke: 'var(--p1)', 'stroke-width': 1.4, 'stroke-opacity': op});
+    for (const [x, y] of A) add(s1, 'rect', {x: x - 8, y: y - 6, width: 16, height: 12, rx: 2, fill: '#fff', stroke: 'var(--ink)', 'stroke-width': 1.4});
+    const B = ring(n, 150, 150, 112);
+    add(s2, 'rect', {x: 115, y: 132, width: 70, height: 36, rx: 6, fill: 'var(--wash)', stroke: 'var(--code)', 'stroke-width': 1.5});
+    add(s2, 'text', {x: 150, y: 155, 'text-anchor': 'middle', 'font-weight': 700}, 'code');
+    for (const [x, y] of B) {
+      const dx = 150 - x, dy = 150 - y, L = Math.hypot(dx, dy), ex = 150 - dx / L * 40, ey = 150 - dy / L * 22;
+      add(s2, 'line', {x1: x, y1: y, x2: ex, y2: ey, stroke: 'var(--p2)', 'stroke-width': 2});
+    }
+    for (const [x, y] of B) add(s2, 'rect', {x: x - 8, y: y - 6, width: 16, height: 12, rx: 2, fill: '#fff', stroke: 'var(--ink)', 'stroke-width': 1.4});
+    $('#c1').textContent = p1(n); $('#c2').textContent = p2(n);
+
+    const g = $('#grow'); clear(g);
+    const X0 = 48, X1 = 620, Y0 = 140, Y1 = 12, M = p1(16), xs = k => X0 + (X1 - X0) * (k - 2) / 14, ys = v => Y0 - (Y0 - Y1) * v / M;
+    for (const v of [0, 50, 100, 136]) { add(g, 'line', {x1: X0, x2: X1, y1: ys(v), y2: ys(v), stroke: '#e3e8eb'}); add(g, 'text', {x: X0 - 6, y: ys(v) + 4, 'text-anchor': 'end'}, v); }
+    for (const k of [2, 4, 8, 12, 16]) add(g, 'text', {x: xs(k), y: Y0 + 15, 'text-anchor': 'middle'}, k);
+    add(g, 'text', {x: (X0 + X1) / 2, y: 168, 'text-anchor': 'middle'}, 'albums');
+    const line = (f, c) => add(g, 'polyline', {points: Array.from({length: 15}, (_, i) => [xs(i + 2), ys(f(i + 2))].join(',')).join(' '), fill: 'none', stroke: c, 'stroke-width': 2.5});
+    line(p1, 'var(--p1)'); line(p2, 'var(--p2)');
+    add(g, 'line', {x1: xs(n), x2: xs(n), y1: Y1, y2: Y0, stroke: 'var(--ink)', 'stroke-dasharray': '3 3'});
+    add(g, 'circle', {cx: xs(n), cy: ys(p1(n)), r: 5, fill: 'var(--p1)'}); add(g, 'circle', {cx: xs(n), cy: ys(p2(n)), r: 5, fill: 'var(--p2)'});
+    $('#status').textContent = `${n} albums: plan 1 makes ${p1(n)} model calls, plan 2 makes ${p2(n)}.`;
+  }
+  $('#n').addEventListener('input', draw);
+  document.body.dataset.checkCounts = p1(8) === 36 && p2(8) === 8 ? 'ok' : 'fail';
+  draw();
+})();
+</script>
+</body>
+</html>

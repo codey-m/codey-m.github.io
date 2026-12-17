@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What each model call receives</title>
+<style>
+  :root { color-scheme: light; font-family: Inter, system-ui, sans-serif; color: #182a2a; background: #eef2ef; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(65rem, 100% - 2rem); margin: clamp(1rem, 5vw, 4rem) auto; }
+  header { margin-bottom: 1.2rem; }
+  h1 { margin: 0; font-size: clamp(1.8rem, 5vw, 3.2rem); line-height: 1.08; letter-spacing: -.045em; }
+  p { line-height: 1.5; }
+  header p { margin: .65rem 0 0; color: #425655; }
+  .panel { background: #fff; border: 1px solid #b8c8c3; border-radius: 1rem; overflow: hidden; }
+  .call, .result { padding: .8rem clamp(.75rem, 3vw, 1.5rem); }
+  summary:focus-visible { outline: 3px solid #245cba; outline-offset: 3px; }
+  .story { display: grid; grid-template-columns: minmax(0, 3fr) minmax(12rem, 1fr); gap: 1rem; align-items: start; }
+  .stage { position: sticky; top: 1rem; grid-area: 1 / 1; }
+  .steps { grid-area: 1 / 2; margin: 0; padding: 0; list-style: none; }
+  .step { min-height: 68svh; display: flex; align-items: center; }
+  .step article { width: 100%; background: #fff; border: 1px solid #b8c8c3; border-radius: .75rem; padding: .9rem; }
+  .step h2 { margin: 0; font-size: 1.05rem; }
+  .step p { margin: .4rem 0 0; font-size: .93rem; }
+  .step.is-current article { border-color: #23735d; }
+  .call { border-top: 1px solid #d8e1dd; }
+  .call h2 { display: flex; justify-content: space-between; gap: .5rem; margin: 0 0 .65rem; font-size: 1.03rem; }
+  .call h2 span { font-variant-numeric: tabular-nums; }
+  .timeline { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+  .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem; padding: .35rem; border: 1px dashed #79918d; border-radius: .55rem; }
+  .pair.new { border: 2px solid #23735d; padding: calc(.35rem - 1px); background: #edf7f2; }
+  .cell { min-width: 0; border-radius: .3rem; padding: .4rem; background: #e8efec; font-size: .8rem; line-height: 1.25; }
+  .new .cell { background: #d5ece3; }
+  .cell strong { display: block; margin-top: .2rem; font-size: 1rem; font-variant-numeric: tabular-nums; }
+  .empty { visibility: hidden; }
+  .call.enter .pair.repeated { animation: carry .55s both; }
+  .call.enter .pair.new { animation: append .48s .44s both; }
+  .call.enter h2 span { animation: append .32s .88s both; }
+  @keyframes carry { from { opacity: 0; transform: translateY(-.75rem); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes append { from { opacity: 0; transform: translateX(.5rem); } to { opacity: 1; transform: translateX(0); } }
+  .result { border-top: 1px solid #b8c8c3; background: #e9f3ee; }
+  .result h2 { margin: 0; font-size: 1.1rem; }
+  .result p { margin: .35rem 0 0; }
+  details { margin-top: 1rem; }
+  summary { cursor: pointer; font-weight: 620; }
+  details p { max-width: 68ch; }
+  [hidden] { display: none !important; }
+  @media (max-width: 46rem) {
+    .story { grid-template-columns: minmax(0, 1fr); gap: 0; }
+    .stage, .steps { grid-area: 1 / 1; }
+    .stage { z-index: 1; top: .4rem; }
+    .step { min-height: 82svh; align-items: end; padding-bottom: 1rem; }
+    .call { padding: .48rem; }
+    .call h2 { margin-bottom: .35rem; font-size: .85rem; }
+    .timeline { gap: .2rem; }
+    .pair { gap: .15rem; padding: .14rem; }
+    .pair.new { padding: calc(.14rem - 1px); }
+    .cell { font-size: .64rem; padding: .14rem; overflow-wrap: anywhere; }
+    .cell strong { font-size: .8rem; margin-top: .12rem; }
+    .result { padding: .5rem; }
+    .result h2, .result p { font-size: .85rem; }
+  }
+  @media (max-height: 34rem) {
+    .stage { position: static; }
+    .story { display: block; }
+    .steps { display: none; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .call.enter .pair, .call.enter h2 span { animation: none; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>What each model call receives</h1>
+    <p>The first three calls from one run of the agent loop.</p>
+  </header>
+  <section class="story" aria-label="Three-call walkthrough">
+    <div class="panel stage">
+      <div id="calls"></div>
+      <section class="result" id="result" aria-labelledby="result-title" hidden>
+        <h2 id="result-title">Total input across three calls</h2>
+        <p id="calculation"></p>
+        <p>Counting each message once gives only the input to call 3. Earlier messages enter the totals of multiple calls.</p>
+      </section>
+    </div>
+    <ol class="steps">
+      <li class="step"><article><h2>Call 1</h2><p>The first call receives the system prompt, tool definitions and task.</p></article></li>
+      <li class="step"><article><h2>Call 2</h2><p>Call 2 receives that same input, followed by call 1’s reply and tool result.</p></article></li>
+      <li class="step"><article><h2>Call 3</h2><p>Call 3 receives all of call 2’s input, followed by call 2’s reply and tool result.</p></article></li>
+      <li class="step"><article><h2>Add the three call inputs</h2><p>The system prompt and task appear in all three inputs. Each appearance counts toward the total.</p></article></li>
+    </ol>
+  </section>
+  <details>
+    <summary>Read the three calls</summary>
+    <div id="transcript"></div>
+  </details>
+  <noscript><p>Call 1 receives 844 tokens. Call 2 receives those same 844 tokens, plus 37 reply tokens and 952 tool-result tokens, for 1,833. Call 3 receives those 1,833 tokens, plus 24 reply tokens and 232 tool-result tokens, for 2,089. The three inputs total 4,766 tokens.</p></noscript>
+</main>
+<script>
+  // Seed 0 of the existing worked solution. Every total is derived from these message counts.
+  const messagePairs = [
+    [{ label: "System and tools", tokens: 831 }, { label: "Task", tokens: 13 }],
+    [{ label: "Reply 1", tokens: 37 }, { label: "Tool result 1", tokens: 952 }],
+    [{ label: "Reply 2", tokens: 24 }, { label: "Tool result 2", tokens: 232 }]
+  ];
+  const steps = [...document.querySelectorAll(".step")];
+  const compact = matchMedia("(max-height: 34rem)");
+  const format = new Intl.NumberFormat("en-US");
+  const number = value => format.format(value);
+  const sum = values => values.reduce((total, value) => total + value, 0);
+  const totals = messagePairs.map((_, index) =>
+    sum(messagePairs.slice(0, index + 1).flat().map(message => message.tokens))
+  );
+  const calls = document.querySelector("#calls");
+  const transcript = document.querySelector("#transcript");
+  const result = document.querySelector("#result");
+  const finalStep = messagePairs.length;
+  let current = -1;
+  let frame = 0;
+
+  const callViews = totals.map((total, index) => {
+    const row = document.createElement("section");
+    row.className = "call";
+    const pairs = messagePairs.map((pair, pairIndex) => {
+      if (pairIndex > index) return '<div class="empty" aria-hidden="true"></div>';
+      const kind = pairIndex === index ? "new" : "repeated";
+      return '<div class="pair ' + kind + '">' + pair.map(message =>
+        '<div class="cell">' + message.label + '<strong>' + number(message.tokens) + '</strong></div>'
+      ).join("") + '</div>';
+    }).join("");
+    row.innerHTML = '<h2>Call ' + (index + 1) + '<span>' + number(total) +
+      ' input tokens</span></h2><div class="timeline">' + pairs + '</div>';
+    calls.append(row);
+    const text = document.createElement("p");
+    text.textContent = steps[index].querySelector("p").textContent + " Input counts are " +
+      messagePairs.slice(0, index + 1).flat().map(message => number(message.tokens)).join(" + ") +
+      ", for " + number(total) + " tokens.";
+    transcript.append(text);
+    return row;
+  });
+  const equation = totals.map(number).join(" + ") + " = " + number(sum(totals)) + " input tokens.";
+  document.querySelector("#calculation").textContent = equation;
+  const transcriptTotal = document.createElement("p");
+  transcriptTotal.textContent = equation + " " + result.lastElementChild.textContent;
+  transcript.append(transcriptTotal);
+
+  function update() {
+    frame = 0;
+    // Each caption activates as it enters the lower portion of the viewport.
+    const trigger = window.innerHeight * .8;
+    let step = compact.matches ? finalStep : 0;
+    if (!compact.matches) {
+      steps.forEach((entry, index) => {
+        if (entry.firstElementChild.getBoundingClientRect().top <= trigger) step = index;
+      });
+    }
+    if (step === current) return;
+    callViews.forEach((row, index) => {
+      const entering = current !== -1 && !compact.matches && row.hidden && index <= step;
+      row.hidden = index > step;
+      row.classList.toggle("enter", entering);
+    });
+    result.hidden = step !== finalStep;
+    steps.forEach((entry, index) => entry.classList.toggle("is-current", index === step));
+    current = step;
+  }
+
+  function scheduleUpdate() {
+    if (!frame) frame = requestAnimationFrame(update);
+  }
+
+  window.addEventListener("scroll", scheduleUpdate, { passive: true });
+  window.addEventListener("resize", scheduleUpdate);
+  window.addEventListener("pageshow", scheduleUpdate);
+  update();
+</script>
+</body>
+</html>

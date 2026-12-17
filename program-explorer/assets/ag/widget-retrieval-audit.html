@@ -1,0 +1,373 @@
+<!doctype html>
+
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Would the same system win again?</title><style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{--ink:#182632;--muted:#455565;--line:#bfcbd2;--paper:#f2f5f6;--red:#a31f34;--blue:#295575}
+body{margin:0;color:var(--ink);background:white;font:16px/1.5 system-ui,sans-serif}
+main{max-width:66rem;margin:auto;padding:clamp(.9rem,4vw,2rem)}
+h1{font-size:clamp(1.45rem,4vw,2rem);line-height:1.16;margin:0 0 .5rem}h2{font-size:1.15rem;margin:.25rem 0}
+p{margin:.45rem 0;max-width:72ch} section,fieldset,details{margin:.8rem 0}
+button,select{font:inherit;color:var(--ink);background:white;border:1px solid var(--blue);border-radius:.35rem;min-height:44px;padding:.35rem .65rem}
+button{cursor:pointer} button:disabled{opacity:.5;cursor:default} button[aria-pressed=true],button.primary{background:var(--red);color:white;border-color:var(--red)}
+:focus-visible{outline:3px solid #1764a2;outline-offset:2px}
+fieldset,.panel{border:1px solid var(--line);border-radius:.5rem;padding:.65rem .8rem;min-width:0}legend{font-weight:650}
+.row{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+label{display:inline-block;margin:.25rem .35rem .25rem 0}summary{cursor:pointer;font-weight:600}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums} td,th{text-align:left;padding:.25rem .35rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+small,.muted{color:var(--muted)}.result{border-left:4px solid var(--red);padding:.25rem .7rem;background:var(--paper)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+a{color:var(--blue)}code{overflow-wrap:anywhere}
+@media(max-width:550px){.grid{grid-template-columns:1fr}td,th{padding:.2rem}.compact{font-size:.85rem}}
+
+.bin{display:block;width:100%;text-align:left;margin:.2rem 0;font-variant-numeric:tabular-nums;
+background:linear-gradient(to right,#dceaf4 var(--share),white var(--share))}
+
+#sample-summary{background:#102b39;color:white;border-radius:18px;padding:clamp(12px,3vw,26px)}
+#sample-summary h2{font-size:1.3rem}
+#first,#counts{color:#d2e4eb;font-size:.94rem}
+#score{background:transparent;border:0;padding:0;font-weight:650}
+#board{display:grid;grid-template-columns:5rem repeat(10,minmax(0,1fr));gap:5px;margin:1rem 0}
+#board .axis,.pair{display:grid;grid-template-rows:24px 52px 52px;align-items:center;text-align:center}
+#board .axis{text-align:left;font-weight:700}
+#board .pair{padding:3px;border:2px solid transparent;background:transparent;color:white;gap:0}
+#board .pair:hover,#board .pair[aria-pressed=true]{background:#274959;border-color:#ffcb68}
+#board .pair:focus-visible{outline-color:white}
+.pair span{font:600 .85rem ui-monospace,monospace}
+.pair i{display:grid;place-items:center;justify-self:center;width:min(42px,100%);aspect-ratio:1;font:700 1.4rem system-ui;border-radius:50%}
+.pair .pass{background:#66e2c1;color:#102b39}
+.pair .fail{background:#ffb899;color:#502014;border-radius:24%}
+#question{background:white;color:var(--ink);border-radius:10px;padding:1rem}
+#question p{margin:0}
+#question .grid{margin-top:.65rem}
+#question .grid div{border-top:3px solid #147664;padding-top:.35rem}
+#question .grid .archive{border-color:#b55022}
+#question strong{display:block;font-size:.9rem}
+#sample .row{margin:1rem 0}
+#comparison{border-top:2px solid var(--ink);padding-top:1rem}
+.strip{display:flex;gap:3px;margin:.4rem 0 1rem}
+.strip i{flex:1;height:32px;background:#e2e9eb;border-radius:4px;text-align:center;font:700 1rem/32px system-ui}
+.strip .ahead{background:#177361;color:white}
+.strip .behind{background:#a53d19;color:white}
+@media(max-width:620px){
+ #board{grid-template-columns:4rem repeat(5,minmax(0,1fr));gap:2px}
+ #board .axis,.pair{grid-template-rows:22px 40px 40px}
+ #board .axis{font-size:.85rem}
+ .pair i{max-width:34px;font-size:1rem}
+ .strip{gap:1px}
+ .strip i{font-size:.76rem}
+}
+@media(min-width:621px){#board .repeat{display:none}}
+#audit{background:#edf5f6;border:0;border-radius:16px;padding:1.2rem}
+#guide-evidence article{background:white;padding:1rem;border-radius:6px;border-top:4px solid #24566a}
+#guide-evidence strong{display:block;margin-bottom:.5rem}
+#guide-evidence .grid{margin-top:.7rem}
+#guide-evidence summary{color:#174859}
+</style></head>
+<body><main><h1>Would the same system win again?</h1>
+<p>Review ten help-center questions to compare two retrieval systems. How often would a different set of questions favor the other system?</p>
+<p class="muted">Simulated benchmark. An answer passes if it gives the correct fact and cites the current policy.</p>
+<section class="panel" id="audit">
+<h2>Audit one answer</h2><p>A customer asks how long they have to request a refund after a delivery.</p>
+<details id="guide-evidence" open><summary>Retrieved passages</summary>
+<div class="grid">
+<article><strong>A · Archived policy</strong>Request a refund within 30 days of purchase.</article>
+<article><strong>B · Current policy</strong>Request a refund within 14 days of delivery.</article>
+</div>
+<p>Second example: for a return label, both systems cite the current passage and give the same correct instructions. Both answers pass.</p></details>
+<form id="guide"><label for="guide-choice">Which refund answer passes?</label>
+<select id="guide-choice" required><option value="">Choose an answer</option><option>A</option><option>B</option><option>Both</option><option>Neither</option></select> <button>Check the evidence</button></form>
+<p id="guide-result" class="result" hidden></p><button id="draw" class="primary" hidden>Draw ten questions</button>
+</section>
+<section id="sample" hidden><div id="sample-summary"><h2>Ten questions, two systems</h2>
+<p id="first"></p><p id="score" class="result" hidden></p>
+<div id="scored" hidden>
+<p>Choose a question to compare the evidence. ✓ Pass &nbsp; × Fail</p>
+<div id="board"></div>
+<div id="question" aria-live="polite"></div>
+</div><p id="counts"></p></div>
+<form id="sample-guess"><label for="sample-choice">Which system did this sample favor?</label>
+<select id="sample-choice" required><option value="">Choose</option><option value="A">Baseline A</option><option value="B">Candidate B</option><option value="tie">Tie</option></select> <button>Compare scores</button></form>
+
+<div class="row"><button id="redraw" hidden>Draw another ten</button><button id="full" class="primary" hidden>Compare both candidates</button></div>
+<div id="evidence"></div></section>
+<section id="comparison" hidden><h2>Across all 20 questions</h2><p>Each column is the same question in both rows. A plus means the candidate alone passed, a minus means A alone passed, and a dot means they agreed.</p>
+<div id="strips"></div><details><summary>Compare pass counts</summary><div id="total"></div></details>
+<details><summary>Inspect every paired outcome</summary><div id="pairs"></div></details>
+<form id="predict"><label for="predict-choice">Which candidate is more likely to lose on a fresh sample of ten?</label>
+<select id="predict-choice" required><option value="">Choose</option><option>B</option><option>C</option><option>Equal</option></select> <button>Reveal all subsets</button></form></section>
+<section id="distributions" hidden><h2>All equally likely subsets</h2><p id="reversal" class="result"></p>
+<label for="size">Questions reviewed</label><select id="size"><option>5</option><option selected>10</option><option>15</option></select>
+<p id="previous"></p><div id="histogram" class="grid"></div>
+<section id="inspect" hidden tabindex="-1"><h2>One subset with this score</h2><div id="subset"></div></section>
+<form id="threshold"><p>Among the review sizes you can try, what is the smallest size at which A wins less than 5% of the time?</p>
+<label>Candidate B <select id="threshold-b" required></select></label>
+<label>Candidate C <select id="threshold-c" required></select></label>
+<button>Compare with the distributions</button></form><p id="threshold-result" class="result" hidden></p>
+<details><summary>Try a new case</summary><p>In a bank of six questions, both systems pass on three, both fail on one, and each wins one. One question is dropped uniformly. How often does the candidate finish strictly ahead?</p>
+<details><summary>Show reasoning</summary><p>One time in six. The candidate wins exactly when the baseline-only success is dropped.</p></details></details></section>
+<button id="explorer-preview" type="button" hidden>Show scored sample</button>
+<button id="reset">Start over</button>
+<div id="status" class="sr" role="status"></div></main>
+<script>
+const el = id => document.getElementById(id);
+const announce = message => { el('status').textContent = message; };
+function show(id, visible = true) { el(id).hidden = !visible; }
+function table(headers, rows) {
+  return '<table class="compact"><thead><tr>' + headers.map(v => '<th scope="col">'+v+'</th>').join('') +
+    '</tr></thead><tbody>' + rows.map(([first,...rest]) => '<tr><th scope="row">'+first+'</th>'+
+    rest.map(v => '<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+}
+
+const policies = [
+ ['standard exchanges','When must I request an exchange?','Within 21 days of delivery.','Within 45 days of purchase.'],
+ ['address edits','Until when can I change my shipping address?','Until the package label is printed.','Until midnight on the order date.'],
+ ['lost gift cards','What do I need for a replacement?','The original order number.','The physical gift card.'],
+ ['locker pickups','How long will my parcel stay in the locker?','For three days.','For seven days.'],
+ ['price adjustments','How long do I have to claim an adjustment?','Seven days after purchase.','Thirty days after purchase.'],
+ ['damaged deliveries','How should I report damage?','Upload a photo through the delivery form.','Bring the item to the collection counter.'],
+ ['bulk orders','Where do I request a bulk quote?','Use the business orders form.','Email the retail counter.'],
+ ['return postage','Who pays postage on a faulty item?','The seller provides a prepaid label.','The customer pays return postage.'],
+ ['warranty claims','Which date starts warranty coverage?','The date the item was delivered.','The order date.'],
+ ['subscription pauses','How long can I pause?','For up to two billing periods.','For up to six billing periods.'],
+ ['missed deliveries','When is the next attempt?','The next business day.','Within three calendar days.'],
+ ['international orders','Where can I find duties?','In the order estimate before payment.','On the carrier invoice after shipping.'],
+ ['invoice copies','Where do I download the invoice?','From the completed order in your account.','From the temporary checkout link.'],
+ ['store credits','When does a store credit expire?','Twelve months after it was issued.','Six months after it was issued.'],
+ ['replacement parts','What identifies the part?','The model and serial number.','Only the product color.'],
+ ['partial shipments','Where are individual tracking numbers?','In the shipment section of the order.','On the original cart page.'],
+ ['pickup identification','What identification is accepted at pickup?','A photo ID or the pickup QR code.','A printed receipt only.'],
+ ['canceled orders','When is the pending charge released?','Within five business days.','By the end of the same day.'],
+ ['renewal notices','When is the notice sent?','Fourteen days before renewal.','Two days before renewal.'],
+ ['packaging','Can I return an item without the box?','Yes, if the item is packed securely.','No, the original box is required.']
+];
+function fixture(id, system) {
+  const expected = system==='A' ? id<=10 : system==='B' ? id<=8 || (id>=11&&id<=14) : id<=2 || id>=11;
+  const [topic,question,current,archive] = policies[id-1];
+  const passage = expected ? {version:'Current',fact:current} : {version:'Archived',fact:archive};
+  return {topic,question,passage,pass:passage.version==='Current'&&passage.fact===current};
+}
+const ids = Array.from({length:20},(_,i)=>i+1);
+const reviewSizes = [5,10,15];
+const delta = (id,c) => Number(fixture(id,c).pass)-Number(fixture(id,'A').pass);
+function exact(candidate,n) {
+  const levels = Array.from({length:n+1},()=>new Map()); levels[0].set(0,{count:1,example:[]});
+  for(const id of ids) for(let k=n;k>=1;k--) {
+    for(const [gap,previous] of levels[k-1]) {
+      const next=gap+delta(id,candidate), bin=levels[k].get(next);
+      if(bin) bin.count+=previous.count;
+      else levels[k].set(next,{count:previous.count,example:[...previous.example,id]});
+    }
+  }
+  return [...levels[n]].sort((a,b)=>a[0]-b[0]);
+}
+function summarize(ids,c) {
+  const counts=[0,0,0,0];
+  for(const id of ids) counts[Number(fixture(id,'A').pass)+2*Number(fixture(id,c).pass)]++;
+  const [neither,a,b,both]=counts;
+  return {neither,a,b,both,baseline:a+both,candidate:b+both};
+}
+const percent = x => (100*x).toFixed(2)+'%';
+function randomSample() {
+  const shuffled=[...ids];
+  for(let i=shuffled.length-1;i>0;i--) {
+    const j=Math.floor(Math.random()*(i+1));
+    [shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];
+  }
+  return shuffled.slice(0,10);
+}
+function evidence(id,system) {
+  const r=fixture(id,system);
+  return '<details><summary>Read '+system+' evidence</summary>'+r.passage.version+' '+r.topic+' policy: '+r.passage.fact+'</details>';
+}
+function evidenceTable(selection,candidate,scored) {
+  return table(['Question','Baseline A','Candidate '+candidate],selection.map(id=>[
+    fixture(id,'A').question,...['A',candidate].map(s=>evidence(id,s)+(scored?(fixture(id,s).pass?'Pass':'Fail'):''))
+  ]));
+}
+let sample, firstScore, previous;
+el('guide').onsubmit = e => {
+  e.preventDefault();
+  el('guide-result').textContent = el('guide-choice').value==='B'
+    ? 'B cites the current policy and gives the right deadline.'
+    : 'Check which passage applies today. B gives the deadline from the current policy.';
+  show('guide-result'); show('draw'); announce(el('guide-result').textContent);
+};
+function showPairs() {
+  const board = el('board');
+  board.replaceChildren();
+  const buttons = [];
+  function inspect(index) {
+    const id = sample[index];
+    buttons.forEach((button,i) => button.setAttribute('aria-pressed',String(i === index)));
+    const passages = ['A','B'].map(system => {
+      const {passage,pass} = fixture(id,system);
+      return '<div class="'+(pass?'current':'archive')+'"><strong>'+system+' · '+passage.version+
+        ' policy · '+(pass?'Pass':'Fail')+'</strong>'+passage.fact+'</div>';
+    });
+    el('question').innerHTML = '<p>Question '+(index+1)+' · '+fixture(id,'A').question+
+      '</p><div class="grid">'+passages.join('')+'</div>';
+  }
+  sample.forEach((id,index) => {
+    if (index === 0 || index === 5) {
+      const axis = document.createElement('div');
+      axis.className = index === 0 ? 'axis' : 'axis repeat';
+      axis.innerHTML = '<span>Item</span><span>A</span><span>B</span>';
+      board.append(axis);
+    }
+    const button = document.createElement('button');
+    button.className = 'pair';
+    const results = ['A','B'].map(system => fixture(id,system).pass);
+    button.innerHTML = '<span>'+(index+1)+'</span>'+results.map(pass =>
+      pass ? '<i class="pass">✓</i>' : '<i class="fail">×</i>').join('');
+    button.setAttribute('aria-label','Question '+(index+1)+', A '+(results[0]?'passed':'failed')+
+      ', B '+(results[1]?'passed':'failed'));
+    button.onclick = () => inspect(index);
+    buttons.push(button);
+    board.append(button);
+  });
+  inspect(Math.max(0,sample.findIndex(id => delta(id,'B') !== 0)));
+  show('scored');
+}
+function draw() {
+  show('scored',false);
+  show('evidence');
+  sample=randomSample(); el('sample-guess').reset();
+  el('first').textContent=firstScore?'First sample · A '+firstScore.baseline+'/10, B '+firstScore.candidate+'/10.':'';
+  el('counts').textContent='Open the evidence cells to compare answers to the same questions.';
+  el('evidence').innerHTML=evidenceTable(sample,'B',false);
+  show('sample'); show('sample-guess'); show('score',false); show('redraw',false); show('full',false);
+  el('sample-choice').focus(); announce('Ten new questions drawn.');
+}
+el('draw').onclick=el('redraw').onclick=draw;
+function scoreSample(guess) {
+  const s=summarize(sample,'B'); firstScore ??= s;
+  const winner=s.b>s.a?'B':s.b<s.a?'A':'tie';
+  el('counts').textContent='A only '+s.a+' · B only '+s.b+' · Both pass '+s.both+' · Both fail '+s.neither;
+  el('score').textContent=(winner===guess?'Your prediction holds. ':'')+
+    'A passed '+s.baseline+'/10 and B passed '+s.candidate+'/10. '+(winner==='tie'?'The sample is tied.':winner+' leads in this sample.');
+  show('evidence',false);
+  showPairs();
+  show('sample'); show('sample-guess',false);
+  show('score'); show('redraw'); show('full'); announce(el('score').textContent);
+}
+el('sample-guess').onsubmit = e => {
+  e.preventDefault();
+  scoreSample(el('sample-choice').value);
+  el('score').tabIndex = -1;
+  el('score').focus();
+};
+el('explorer-preview').onclick = () => {
+  if (sample) return;
+  sample = [1,15,9,3,4,17,11,7,20,2];
+  show('audit',false);
+  scoreSample();
+};
+el('full').onclick=()=>{
+  el('strips').innerHTML = ['B','C'].map(candidate => {
+    const scores = summarize(ids,candidate);
+    const marks = ids.map(id => {
+      const difference = delta(id,candidate);
+      if (difference === 0) return '<i>·</i>';
+      return difference > 0 ? '<i class="ahead">+</i>' : '<i class="behind">−</i>';
+    });
+    return '<strong>'+candidate+' vs A · '+scores.b+' wins, '+scores.a+' losses, '+
+      (scores.both+scores.neither)+' ties</strong><div class="strip" aria-hidden="true">'+marks.join('')+'</div>';
+  }).join('');
+  el('total').innerHTML=table(['Candidate','Candidate pass','A pass','Candidate only','A only','Both pass','Both fail'],
+    ['B','C'].map(c=>{const s=summarize(ids,c);return [c,s.candidate,s.baseline,s.b,s.a,s.both,s.neither];}));
+  el('pairs').innerHTML=table(['Question','A','B','C'],ids.map(id=>[
+    fixture(id,'A').question,...['A','B','C'].map(c=>fixture(id,c).pass?'Pass':'Fail')]));
+  show('comparison'); el('predict-choice').focus();
+};
+function renderDistributions(n) {
+  show('inspect',false); const outcomes = ['B','C'].map(candidate => {
+    const bins=exact(candidate,n);
+    const total=bins.reduce((a,[,b])=>a+b.count,0);
+    const below=bins.filter(([g])=>g<0).reduce((a,[,b])=>a+b.count,0);
+    const tied=bins.find(([g])=>g===0)?.[1].count ?? 0;
+    return {candidate,bins,total,below,tied};
+  });
+  const lower=Math.min(...outcomes.map(o=>o.bins[0][0]));
+  const upper=Math.max(...outcomes.map(o=>o.bins.at(-1)[0]));
+  el('histogram').replaceChildren();
+  for(const {candidate,bins,total,below,tied} of outcomes) {
+    const panel=document.createElement('section'); panel.className='panel';
+    panel.innerHTML='<h2>Candidate '+candidate+'</h2><p>Behind '+percent(below/total)+' · Tied '+percent(tied/total)+
+      ' · Ahead '+percent((total-below-tied)/total)+'</p><small>Score difference in percentage points</small><div class="bins"></div>';
+    const binList=panel.querySelector('.bins');
+    for(let gap=lower;gap<=upper;gap++) {
+      const bucket=bins.find(([g])=>g===gap)?.[1];
+      const button=document.createElement('button');
+      button.className='bin'; button.disabled=!bucket;
+      const share=(bucket?.count ?? 0)/total;
+      button.style.setProperty('--share',percent(share));
+      button.textContent=(100*gap/n).toFixed(1)+' pp · '+percent(share);
+      if(bucket) button.onclick=()=>{
+        el('subset').innerHTML='<p>Candidate '+candidate+' against A · '+button.textContent+' of subsets</p>'+
+          evidenceTable(bucket.example,candidate,true);
+        show('inspect'); el('inspect').focus();
+      };
+      binList.append(button);
+    }
+    el('histogram').append(panel);
+  }
+  const rates=outcomes.map(o=>percent(o.below/o.total));
+  const label=n+' questions · B loses '+rates[0]+' of subsets. C loses '+rates[1]+'.';
+  el('reversal').textContent=label;
+  show('distributions'); announce(label);
+  return label;
+}
+el('predict').onsubmit=e=>{
+  e.preventDefault();
+  el('previous').textContent='Prediction: '+el('predict-choice').value+'.';
+  el('size').value='10'; previous=renderDistributions(10); el('size').focus();
+};
+el('size').onchange=()=>{el('previous').textContent='Previous comparison · '+previous; previous=renderDistributions(Number(el('size').value));};
+function outcomeCounts(candidate, size) {
+  const counts = [0,0,0];
+  for (const [gap,bin] of exact(candidate,size)) counts[Math.sign(gap)+1] += bin.count;
+  return counts;
+}
+function minimumSize(candidate) {
+  return reviewSizes.find(size => {
+    const [behind,tied,ahead] = outcomeCounts(candidate,size);
+    return behind / (behind+tied+ahead) < 0.05;
+  }) ?? 'none';
+}
+for (const id of ['threshold-b','threshold-c']) {
+  el(id).innerHTML = '<option value="">Choose</option>' +
+    reviewSizes.map(size => '<option>'+size+'</option>').join('') +
+    '<option value="none">None of these sizes</option>';
+}
+el('threshold').onsubmit=e=>{
+  e.preventDefault();
+  const answer = candidate => {
+    const size = minimumSize(candidate);
+    return size === 'none' ? 'A wins at least 5% of the time against '+candidate+' at every offered size.' :
+      'Against '+candidate+', A first wins less than 5% of the time at '+size+' questions.';
+  };
+  const matches = el('threshold-b').value === String(minimumSize('B')) &&
+    el('threshold-c').value === String(minimumSize('C'));
+  el('threshold-result').textContent = (matches?'Your answers match. ':'') + answer('B')+' '+answer('C');
+  show('threshold-result'); announce(el('threshold-result').textContent);
+};
+el('reset').onclick=()=>{
+  firstScore=sample=previous=null; document.querySelectorAll('form').forEach(f=>f.reset()); el('guide-evidence').open=true;
+  ['guide-result','draw','sample','comparison','distributions','inspect','threshold-result'].forEach(id=>show(id,false));
+  show('audit');
+  el('first').textContent = '';
+  el('guide-choice').focus(); announce('');
+};
+
+{
+  const expected = {
+    B: [[2730,4998,7776],[20735,43043,120978],[380,2296,12828]],
+    C: [[4872,2520,8112],[45926,28812,110018],[2472,1920,11112]]
+  };
+  document.body.dataset.checkDistributions = ['B','C'].every(candidate =>
+    reviewSizes.every((size,i) => outcomeCounts(candidate,size).join() === expected[candidate][i].join())
+  ) ? 'ok' : 'FAIL';
+  document.body.dataset.checkThreshold = minimumSize('B') === 15 && minimumSize('C') === 'none' ? 'ok' : 'FAIL';
+}
+</script></body></html>

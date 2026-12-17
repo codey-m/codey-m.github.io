@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Is the shortcut worth it?</title>
+
+<style>
+  *{box-sizing:border-box}
+  :root{--ink:#182632;--mute:#3d4f5c;--line:#c5d0d6;--good:#1f7a4d;--bad:#b42318;--focus:#1d5fb4;--glow:#f4c430}
+  body{margin:0;background:#fff;color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+  main{max-width:60rem;margin:0 auto;padding:clamp(1rem,4vw,2rem)}
+  h1{font-size:clamp(1.4rem,3vw,1.9rem);line-height:1.2;margin:0 0 .3rem}
+  h2{font-size:1.05rem;margin:1rem 0 .3rem}
+  p{margin:.4rem 0}
+  .lede{color:var(--mute);max-width:62ch}
+  button{font:inherit;min-height:44px;padding:.35rem .9rem;border-radius:.45rem;border:1px solid #A31F34;background:#fff;color:#A31F34;cursor:pointer}
+  button.primary{background:#A31F34;color:#fff}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+  .layout{display:grid;grid-template-columns:minmax(17rem,23rem) minmax(0,1fr);gap:1.4rem;align-items:start;margin-top:.8rem}
+  .board{position:relative}
+  table.grid{border-collapse:separate;border-spacing:6px;width:100%;table-layout:fixed}
+  table.grid td{border:2px solid var(--line);border-radius:.5rem;height:6.4rem;vertical-align:top;padding:.3rem .4rem;position:relative;background:#fff;transition:box-shadow .25s}
+  table.grid td.plus{border-color:var(--good);background:#eef8f2}
+  table.grid td.minus{border-color:var(--bad);background:#fdf0ef}
+  table.grid td.start{outline:3px solid var(--ink);outline-offset:-5px}
+  table.grid td.lit{box-shadow:0 0 0 4px var(--glow)}
+  .num{font-size:.8rem;color:var(--mute);font-weight:600}
+  .rw{position:absolute;right:.35rem;top:.25rem;font-size:.72rem;font-weight:700;line-height:1.15;text-align:right}
+  td.plus .rw{color:var(--good)} td.minus .rw{color:var(--bad)}
+  .v{display:block;text-align:center;font:700 1.25rem/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums;margin-top:.55rem;min-height:1.5rem}
+  .arr{display:block;text-align:center;font-size:1.05rem;letter-spacing:.15em;min-height:1.3rem}
+  .tag{display:block;text-align:center;font-size:.72rem;font-weight:700;color:#6b4e00;min-height:1em}
+  .walker{position:absolute;width:1rem;height:1rem;border-radius:50%;background:var(--ink);pointer-events:none;transition:left .6s,top .6s,opacity .4s;z-index:2}
+  .ghost{position:absolute;width:1rem;height:1rem;border-radius:50%;border:2px dashed var(--ink);pointer-events:none;z-index:2}
+  .ghost b{position:absolute;left:1.2rem;top:-.3rem;font-size:.75rem;background:#fff;padding:0 .15rem}
+  svg.fork{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+  svg.fork text{font:700 11px system-ui,sans-serif;fill:var(--bad)}
+  .chips{display:flex;flex-wrap:wrap;gap:.35rem;margin:.4rem 0 0;padding:0;list-style:none}
+  .chips li{font-size:.82rem;border:1px solid var(--line);border-radius:1rem;padding:.1rem .6rem;background:#f7f9fa;transition:box-shadow .25s}
+  .chips li.lit{box-shadow:0 0 0 3px var(--glow)}
+  .coach{margin:.6rem 0 0;padding:.5rem .8rem;border-left:4px solid #A31F34;background:#f6f4f4;min-height:2.6rem}
+  .row{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;margin-top:.6rem}
+  fieldset{border:1px solid var(--line);border-radius:.6rem;padding:.4rem .8rem .6rem;margin:0;transition:box-shadow .25s}
+  fieldset.lit,.row.lit,.controls.lit{box-shadow:0 0 0 3px var(--glow)}
+  legend{font-weight:600;padding:0 .3rem}
+  fieldset label{display:flex;align-items:center;gap:.45rem;min-height:40px;cursor:pointer}
+  .controls{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin:.6rem 0;padding:.6rem .9rem;border:1px solid var(--line);border-radius:.6rem}
+  .controls input[type=range]{flex:1 1 12rem;accent-color:#A31F34}
+  .val{font-variant-numeric:tabular-nums;font-weight:700;min-width:3em}
+  .readout{font-variant-numeric:tabular-nums}
+  .callout{margin:.6rem 0;padding:.6rem .8rem;border:2px solid var(--glow);border-radius:.6rem;background:#fffbea}
+  details{margin-top:.8rem}
+  table.vals{border-collapse:collapse;font-size:.9rem;font-variant-numeric:tabular-nums}
+  table.vals th,table.vals td{padding:.2rem .6rem;border-bottom:1px solid var(--line);text-align:right}
+  .sr{position:absolute;left:-9999px}
+  [hidden]{display:none!important}
+  @media(max-width:640px){.layout{grid-template-columns:1fr}}
+  @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <h1>Is the shortcut worth it?</h1>
+  <p class="lede">The walker starts at cell 9. Cell 3 pays every turn it is there; cell 6 charges every turn.</p>
+
+  <div class="layout">
+    <div>
+      <div class="board" id="board">
+        <table class="grid" id="grid"><caption class="sr">Gridworld: each cell shows its value and best moves for the current number of moves left</caption><tbody></tbody></table>
+        <svg class="fork" id="fork" aria-hidden="true"></svg>
+      </div>
+      <ul class="chips" id="chips" aria-label="Rules">
+        <li id="chip-fork">Up from 6: 80% to 3, 20% to 2</li>
+        <li id="chip-pay">Reward is paid before you move</li>
+        <li id="chip-wall">Into a wall: stay put</li>
+        <li id="chip-disc">Each step later counts ×0.9</li>
+      </ul>
+      <div class="row">
+        <button type="button" id="demo">Try up from 6</button>
+        <button type="button" id="tour">Show me around</button>
+      </div>
+      <div class="callout" id="callout" hidden role="group" aria-label="Guide">
+        <p id="callout-text"></p>
+        <div class="row"><button type="button" id="callout-next" class="primary">Next</button><button type="button" id="callout-done">Done</button></div>
+      </div>
+      <p class="coach" id="coach" aria-live="polite"></p>
+      <details id="rules"><summary>Rules in full</summary>
+        <p>Cells 1 to 9 run left to right in rows of three. Every action at cell 3 earns +1 and every action at cell 6 costs <span id="pen-text">10</span>; all other actions earn 0. Reward is paid before moving. Moves go to the next cell, and a move into a wall stays put, except that up from cell 6 reaches cell 3 with probability 0.8 and cell 2 with probability 0.2. Future rewards are discounted by γ = 0.9 per step.</p>
+      </details>
+    </div>
+
+    <div>
+      <fieldset id="pre"><legend>The walker is at cell 9 with 4 moves left. What is the best first move?</legend>
+        <label><input type="radio" name="guess" value="up"> Up, straight through cell 6</label>
+        <label><input type="radio" name="guess" value="left"> Left, the long way round</label>
+        <label><input type="radio" name="guess" value="tie"> They tie: any move except up</label>
+      </fieldset>
+      <div class="row" id="sweeps" hidden>
+        <button type="button" id="sweep" class="primary">Run one sweep</button>
+        <button type="button" id="converge">Sweep until values settle</button>
+        <button type="button" id="reset">Start over</button>
+      </div>
+      <div id="verdict" aria-live="polite"></div>
+
+      <div id="lever" hidden>
+        <h2>Now suppose many moves remain</h2>
+        <p>What is the largest penalty on the slider for which up is still a best first move from cell 9?</p>
+        <div class="controls" id="controls">
+          <label for="pen"><b>Penalty at cell 6</b></label>
+          <input id="pen" type="range" min="0" max="10" step="0.1" value="10">
+          <span class="val" id="pen-val">10.0</span>
+        </div>
+        <p class="readout" id="readout" role="status"></p>
+      </div>
+    </div>
+  </div>
+
+  <details><summary>Values and best moves as a table</summary>
+    <table class="vals"><thead><tr><th scope="col">Cell</th><th scope="col">Value</th><th scope="col">Best moves</th><th scope="col">Up</th><th scope="col">Down</th><th scope="col">Left</th><th scope="col">Right</th></tr></thead><tbody id="vals"></tbody></table>
+  </details>
+  <p class="sr" id="announce" aria-live="polite"></p>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const G = 0.9, ACTS = ["U", "D", "L", "R"], ARROW = {U: "↑", D: "↓", L: "←", R: "→"}, WORD = {U: "up", D: "down", L: "left", R: "right"};
+const CELLS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const rc = s => [Math.floor((s - 1) / 3), (s - 1) % 3];
+function next(s, a) {
+  if (s === 6 && a === "U") return [[3, 0.8], [2, 0.2]];
+  let [r, c] = rc(s);
+  if (a === "U") r--; else if (a === "D") r++; else if (a === "L") c--; else c++;
+  return r < 0 || r > 2 || c < 0 || c > 2 ? [[s, 1]] : [[r * 3 + c + 1, 1]];
+}
+const reward = (s, pen) => s === 3 ? 1 : s === 6 ? -pen : 0;
+// One Bellman optimality sweep: Q_h from V_{h-1}.
+function sweep(V, pen) {
+  const Q = {}, W = {};
+  for (const s of CELLS) {
+    Q[s] = {};
+    for (const a of ACTS) Q[s][a] = reward(s, pen) + G * next(s, a).reduce((t, [n, p]) => t + p * V[n], 0);
+    W[s] = Math.max(...Object.values(Q[s]));
+  }
+  return {Q, V: W};
+}
+function settle(pen) {
+  let V = Object.fromEntries(CELLS.map(s => [s, 0])), out;
+  for (let k = 0; k < 2000; k++) {
+    out = sweep(V, pen);
+    const moved = Math.max(...CELLS.map(s => Math.abs(out.V[s] - V[s])));
+    V = out.V;
+    if (moved < 1e-9) break;
+  }
+  return out;
+}
+const best = (Q, s) => { const m = Math.max(...ACTS.map(a => Q[s][a])); return ACTS.filter(a => Q[s][a] >= m - 1e-9); };
+
+// WP-8: the page's claims, recomputed.
+{
+  let V = Object.fromEntries(CELLS.map(s => [s, 0])), tabs = [];
+  for (let h = 1; h <= 3; h++) { const o = sweep(V, 10); V = o.V; tabs.push(o); }
+  const fin = settle(10);
+  const near = (x, y) => Math.abs(x - y) < 1e-9;
+  const ok = near(tabs[1].Q[3].U, 1.9) && near(tabs[1].Q[3].D, -8) && near(tabs[1].Q[6].U, -9.28) &&   // slides 17, 18
+    near(tabs[2].Q[6].U, -8.47) && near(tabs[2].V[3], 2.71) &&                                          // slide 45
+    Math.abs(fin.V[3] - 10) < 1e-6 && Math.abs(fin.V[9] - 6.561) < 1e-6;
+  document.body.dataset.checkDeck = ok ? "ok" : "FAIL";
+  const up15 = best(settle(1.5).Q, 9).includes("U"), up16 = best(settle(1.6).Q, 9).includes("U");
+  document.body.dataset.checkSwitch = up15 && !up16 ? "ok" : "FAIL";
+}
+
+let h = 0, V = Object.fromEntries(CELLS.map(s => [s, 0])), Q = null, settled = false, pen = 10, lit = [], guess = null;
+const GUESS_WORD = {up: "up", left: "left", tie: "any move but up"};
+const coach = t => { $("coach").textContent = t; };
+const cellEl = s => $("grid").tBodies[0].rows[Math.floor((s - 1) / 3)].cells[(s - 1) % 3];
+
+function drawGrid() {
+  const tb = $("grid").tBodies[0]; tb.replaceChildren();
+  for (let r = 0; r < 3; r++) {
+    const tr = tb.insertRow();
+    for (let c = 0; c < 3; c++) {
+      const s = r * 3 + c + 1, td = tr.insertCell();
+      td.className = (s === 3 ? "plus" : s === 6 ? "minus" : "") + (s === 9 ? " start" : "") + (lit.includes(s) ? " lit" : "");
+      const arrows = Q ? best(Q, s) : [];
+      let tag = "";
+      if (s === 9 && guess && h >= 4 && Q && !settled) tag = `you: ${GUESS_WORD[guess]}`;
+      td.setAttribute("aria-label", `Cell ${s}` + (s === 3 ? ", +1 for each action here" : s === 6 ? `, −${pen.toFixed(1)} for each action here; up from here reaches cell 3 with probability 0.8 or cell 2 with 0.2` : "") +
+        (s === 9 ? ", start" : "") + (Q ? `. Value ${V[s].toFixed(2)}. Best: ${arrows.length === 4 ? "any move" : arrows.map(a => WORD[a]).join(" or ")}.` : ".") + (tag ? ` Your prediction: ${GUESS_WORD[guess]}.` : ""));
+      td.innerHTML = `<span class="num" aria-hidden="true">${s}</span>` +
+        (s === 3 ? `<span class="rw" aria-hidden="true">+1<br>each turn here</span>` :
+         s === 6 ? `<span class="rw" aria-hidden="true">${pen ? "−" + pen.toFixed(1) : "0"}<br>each turn here</span>` : "") +
+        `<span class="v" aria-hidden="true">${Q ? V[s].toFixed(2) : ""}</span>` +
+        `<span class="arr" aria-hidden="true">${!Q ? "" : arrows.length === 4 ? "any" : arrows.map(a => ARROW[a]).join("")}</span>` +
+        `<span class="tag" aria-hidden="true">${tag}</span>`;
+    }
+  }
+  drawFork(); placeWalker(9);
+  $("vals").replaceChildren(...CELLS.map(s => {
+    const tr = document.createElement("tr");
+    const cells = [String(s), Q ? V[s].toFixed(3) : "", Q ? best(Q, s).map(a => WORD[a]).join(", ") : "", ...ACTS.map(a => Q ? Q[s][a].toFixed(3) : "")];
+    cells.forEach((t, k) => { const e = document.createElement(k ? "td" : "th"); if (!k) e.scope = "row"; e.textContent = t; tr.append(e); });
+    return tr;
+  }));
+}
+
+// The fork out of cell 6: a thick arrow to cell 3 (0.8) and a thin one to cell 2 (0.2), labelled "Up from 6".
+function centre(s) {
+  const b = $("board").getBoundingClientRect(), r = cellEl(s).getBoundingClientRect();
+  return [r.left - b.left + r.width / 2, r.top - b.top + r.height / 2, r];
+}
+function drawFork() {
+  const svg = $("fork"); svg.replaceChildren();
+  if (Q && tourAt < 0) return;   // once values fill the grid, the chip carries the rule
+  const [x6, y6, r6] = centre(6), [x3, y3, r3] = centre(3), [x2, y2] = centre(2);
+  const NS = "http://www.w3.org/2000/svg", add = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text) n.textContent = text; svg.append(n); return n; };
+  const defs = add("defs", {}); const m = document.createElementNS(NS, "marker");
+  for (const [k, v] of Object.entries({id: "head", viewBox: "0 0 10 10", refX: 8, refY: 5, markerWidth: 5, markerHeight: 5, orient: "auto"})) m.setAttribute(k, v);
+  const p = document.createElementNS(NS, "path"); p.setAttribute("d", "M0,0L10,5L0,10z"); p.setAttribute("fill", "#b42318"); m.append(p); defs.append(m);
+  const B = $("board").getBoundingClientRect();
+  const sx = r6.left - B.left + r6.width * 0.22, sy = r6.top - B.top + r6.height * 0.42;   // inside cell 6, left side
+  const ty = r3.top - B.top + r3.height * 0.82;                                            // bottom-left of cell 3
+  const [, , r2] = centre(2), tx2 = r2.left - B.left + r2.width * 0.82;                    // bottom-right of cell 2
+  add("path", {d: `M${sx},${sy} L${sx},${ty}`, stroke: "#b42318", "stroke-width": 3.5, fill: "none", "marker-end": "url(#head)"});
+  add("path", {d: `M${sx - 3},${sy - 10} Q${sx - 14},${ty} ${tx2},${ty + 4}`, stroke: "#b42318", "stroke-width": 1.4, fill: "none", "stroke-dasharray": "4 3", "marker-end": "url(#head)"});
+  add("text", {x: sx + 5, y: ty + 4}, "80%");
+  add("text", {x: tx2 - 30, y: ty - 6}, "20%");
+  add("text", {x: sx + 6, y: sy + 16}, "Up from 6");
+}
+function placeWalker(s) {
+  let w = $("walker");
+  if (!w) { w = document.createElement("span"); w.id = "walker"; w.className = "walker"; $("board").append(w); }
+  const [x, y, r] = centre(s);
+  w.style.left = (x - r.width / 2 + 8) + "px"; w.style.top = (y + r.height / 2 - 26) + "px";
+}
+
+// Optional demo: up from 6, never the choice being judged.
+let demoTimer = null;
+function demo() {
+  clearTimeout(demoTimer);
+  document.querySelectorAll(".ghost,#demo-dot").forEach(n => n.remove());
+  const dot = document.createElement("span"); dot.id = "demo-dot"; dot.className = "walker"; dot.style.background = "#b42318"; $("board").append(dot);
+  const at = (n, s, dx = 0) => { const [x, y, r] = centre(s); n.style.left = (x - 8 + dx) + "px"; n.style.top = (y + r.height / 2 - 26) + "px"; };
+  at(dot, 6);
+  const msg = `At cell 6 the walker pays ${pen.toFixed(1)} first, then moves up: it lands on cell 3 with probability 0.8 or cell 2 with probability 0.2.`;
+  $("announce").textContent = msg; coach(msg);
+  lit = [6]; drawGrid(); at(dot, 6);
+  const land = () => {
+    for (const [s, p] of [[3, "80%"], [2, "20%"]]) { const g = document.createElement("span"); g.className = "ghost"; $("board").append(g); at(g, s); }
+    lit = [3, 2]; drawGrid(); at(dot, 6); dot.style.opacity = REDUCED ? "1" : "0.25";
+  };
+  if (REDUCED) land(); else demoTimer = setTimeout(land, 650);
+  demoTimer = setTimeout(() => { document.querySelectorAll(".ghost,#demo-dot").forEach(n => n.remove()); lit = []; drawGrid(); stageCoach(); }, 4200);
+}
+
+function stageCoach() {
+  if (settled) return coach("Many moves remain now. Drag the penalty and watch the arrow on cell 9.");
+  if (!guess) return coach("Predict first. Unsure how the grid works? Try up from 6.");
+  if (h === 0) return coach("Each sweep adds one more move left. Run the first.");
+  if (h === 1) return coach("1 move left: only cells 3 and 6 have a reward to collect, so only they change.");
+  if (h === 2) return coach("2 moves left: value spreads one cell outward, to the neighbours of cells 3 and 6.");
+  if (h === 3) return coach("3 moves left. One more sweep reaches your question.");
+  if (h === 4) return coach("4 moves left: compare your prediction on cell 9 with its arrows.");
+  return coach("Keep sweeping, or let the values settle.");
+}
+
+function verdictAt4() {
+  const b = best(Q, 9), truth = b.includes("U") ? "up" : b.length > 1 ? "tie" : b[0] === "L" ? "left" : "other";
+  $("verdict").innerHTML =
+    `<p><b>4 moves left, from cell 9:</b> up is worth ${Q[9].U.toFixed(2)}; left, down and right are each worth ${Q[9].L.toFixed(2)}. ` +
+    (guess === truth ? "Your prediction holds." : `You predicted ${GUESS_WORD[guess]}.`) + `</p>`;
+}
+function doSweep() {
+  const o = sweep(V, pen); Q = o.Q; V = o.V; h++;
+  lit = h === 1 ? [3, 6] : h === 2 ? [2, 3, 5, 6, 9] : h === 4 ? [9] : [];
+  if (h === 4) verdictAt4();
+  if (h === 5) $("verdict").insertAdjacentHTML("beforeend", `<p><b>5 moves left:</b> left from cell 9 is worth ${Q[9].L.toFixed(2)}, more than any other move. The best first move changed with the time remaining.</p>`);
+  drawGrid(); stageCoach();
+  $("announce").textContent = `Sweep ${h}: values with ${h} move${h > 1 ? "s" : ""} left.`;
+}
+function doSettle() {
+  while (h < 5) doSweep();
+  const o = settle(pen); Q = o.Q; V = o.V; settled = true; lit = [];
+  $("lever").hidden = false; $("sweep").disabled = $("converge").disabled = true;
+  drawGrid(); stageCoach(); readout();
+  $("announce").textContent = "Values settled. The penalty slider is now available.";
+}
+function readout() {
+  const b = best(Q, 9);
+  $("readout").textContent = `Penalty ${pen.toFixed(1)}: from cell 9, up is worth ${Q[9].U.toFixed(3)} and left is worth ${Q[9].L.toFixed(3)}. Best first move: ${b.map(a => WORD[a]).join(" or ")}.`;
+}
+function reset() {
+  h = 0; Q = null; settled = false; pen = 10; guess = null; lit = []; V = Object.fromEntries(CELLS.map(s => [s, 0]));
+  $("pen").value = "10"; $("pen-val").textContent = "10.0"; $("pen-text").textContent = "10";
+  $("lever").hidden = true; $("sweeps").hidden = true; $("verdict").replaceChildren();
+  $("sweep").disabled = $("converge").disabled = false;
+  document.querySelectorAll("input[name=guess]").forEach(i => { i.checked = false; i.disabled = false; });
+  drawGrid(); stageCoach();
+}
+
+// "Show me around": learner-controlled, preserves state, focus stays on the callout's buttons.
+const TOUR = [
+  {on: () => [["cells", [3, 6]]], text: "Cell 3 pays +1 for every turn spent there. Cell 6 charges for every turn spent there."},
+  {on: () => [["cells", [6, 3, 2]]], text: "Up from 6 usually reaches cell 3, but 1 time in 5 it slips to cell 2."},
+  {on: () => [["el", "chips"]], text: "The reward is paid before the move, a move into a wall stays put, and each later step counts 0.9 times as much."},
+  {on: () => [["el", "pre"]], text: "Predict the best first move from cell 9 with 4 moves left."},
+  {on: () => [["el", "sweeps"]], text: "Each sweep computes values with one more move left. The fourth answers your question."},
+];
+let tourAt = -1;
+function tourShow() {
+  document.querySelectorAll(".lit").forEach(n => { if (n.tagName !== "TD") n.classList.remove("lit"); });
+  const step = TOUR[tourAt]; lit = [];
+  for (const [kind, what] of step.on()) {
+    if (kind === "cells") lit = what;
+    else { const n = what === "chips" ? $("chips") : $(what); if (n && !n.hidden) n.classList.add("lit"); if (what === "chips") $("chips").querySelectorAll("li").forEach(li => li.classList.add("lit")); }
+  }
+  drawGrid();
+  $("callout").hidden = false; $("callout-text").textContent = `${tourAt + 1} of ${TOUR.length}. ${step.text}`;
+  $("callout-next").hidden = tourAt === TOUR.length - 1;
+  $("announce").textContent = $("callout-text").textContent;
+}
+function tourEnd() {
+  tourAt = -1; $("callout").hidden = true; lit = [];
+  document.querySelectorAll(".lit").forEach(n => n.classList.remove("lit"));
+  drawGrid(); $("tour").focus();
+}
+$("tour").addEventListener("click", () => { tourAt = 0; tourShow(); $("callout-next").focus(); });
+$("callout-next").addEventListener("click", () => { tourAt++; tourShow(); ($("callout-next").hidden ? $("callout-done") : $("callout-next")).focus(); });
+$("callout-done").addEventListener("click", tourEnd);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && tourAt >= 0) tourEnd(); });
+
+document.querySelectorAll("input[name=guess]").forEach(i => i.addEventListener("change", () => {
+  guess = i.value; $("sweeps").hidden = false; stageCoach();
+  $("announce").textContent = "Prediction recorded. Sweep buttons are now available.";
+}));
+$("sweep").addEventListener("click", () => { document.querySelectorAll("input[name=guess]").forEach(i => i.disabled = true); doSweep(); });
+$("converge").addEventListener("click", () => { document.querySelectorAll("input[name=guess]").forEach(i => i.disabled = true); doSettle(); });
+$("reset").addEventListener("click", reset);
+$("demo").addEventListener("click", demo);
+$("pen").addEventListener("input", () => {
+  pen = Number($("pen").value);
+  $("pen-val").textContent = pen.toFixed(1); $("pen-text").textContent = pen.toFixed(1);
+  const o = settle(pen); Q = o.Q; V = o.V; drawGrid(); readout();
+});
+window.addEventListener("resize", () => drawGrid());
+reset();
+</script>
+</body>
+</html>

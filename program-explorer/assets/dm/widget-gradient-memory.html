@@ -1,0 +1,312 @@
+<!doctype html>
+
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Which steps does the optimizer remember?</title><style>
+*{box-sizing:border-box} [hidden]{display:none!important}
+:root{--ink:#182632;--muted:#455565;--line:#bfcbd2;--paper:#f2f5f6;--red:#a31f34;--blue:#295575}
+body{margin:0;color:var(--ink);background:white;font:16px/1.5 system-ui,sans-serif}
+main{max-width:66rem;margin:auto;padding:clamp(.9rem,4vw,2rem)}
+h1{font-size:clamp(1.45rem,4vw,2rem);line-height:1.16;margin:0 0 .5rem}h2{font-size:1.15rem;margin:.25rem 0}
+p{margin:.45rem 0;max-width:72ch} section,fieldset,details{margin:.8rem 0}
+button,select{font:inherit;color:var(--ink);background:white;border:1px solid var(--red);border-radius:.35rem;min-height:44px;padding:.35rem .65rem}
+button{cursor:pointer} button:disabled{opacity:.5;cursor:default} button[aria-pressed=true],button.primary{background:var(--red);color:white;border-color:var(--red)}
+:focus-visible{outline:3px solid #1764a2;outline-offset:2px}
+fieldset,.panel{border:1px solid var(--line);border-radius:.5rem;padding:.65rem .8rem;min-width:0}legend{font-weight:650}
+.row{display:flex;gap:.45rem;flex-wrap:wrap;align-items:center}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+label{display:inline-block;margin:.25rem .35rem .25rem 0}summary{cursor:pointer;font-weight:600}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums} td,th{text-align:left;padding:.25rem .35rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+small,.muted{color:var(--muted)}.result{border-left:4px solid var(--red);padding:.25rem .7rem;background:var(--paper)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+a{color:var(--blue)}code{overflow-wrap:anywhere}
+@media(max-width:550px){.grid{grid-template-columns:1fr}td,th{padding:.2rem}.compact{font-size:.85rem}}
+
+#instrument{--blue-mark:#76ccff;--amber-mark:#ffc56d;--axis:#6b8192;
+ color:#f6faff;background:#101e2d;border-radius:18px;padding:clamp(.75rem,3vw,1.65rem)}
+#instrument :focus-visible,#ranked :focus-visible{outline:3px solid #f4f8ff;outline-offset:2px}
+#instrument p,#instrument details{color:#d9e6ee}
+#instrument .result{background:#23384a}
+#instrument h2{font-size:1.15rem}
+#history{border:0;margin:0;padding:0}
+.timeline{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(3px,1vw,10px)}
+#slots{margin:.65rem 0}
+#instrument .decay{margin-left:auto;font-size:.84rem}
+.slot{display:grid;grid-template-rows:1.4rem 3.7rem auto;justify-items:stretch;align-items:end;
+ text-align:center;width:100%;padding:4px;border:1px solid #50667c;background:#21364a;color:#f6faff;border-radius:8px}
+.slot:hover:not(:disabled),.slot[aria-pressed=true]{border-color:var(--amber-mark);background:#3a3040}
+.slot strong,.slot span{font:650 .88rem ui-monospace,monospace}
+.slot i{display:block;width:min(100%,58px);margin:auto auto 3px;height:var(--size);background:#c6d9e7;border-radius:4px 4px 0 0;align-self:end}
+.slot.fixed{border-style:dashed}
+.slot.fixed i{background:#70889c}
+#instrument button:not(.slot):not(.primary){border-color:#9db1c3;background:#1d2e40;color:#fff}
+#instrument fieldset{border-color:#71879a}
+#plots{margin-top:1rem;padding-top:.75rem;border-top:1px solid #586e81}
+#profiles{display:grid;gap:.65rem;margin:.8rem 0 1.1rem}
+.profile{background:#1a2c3e;border-radius:9px;padding:.55rem .65rem}
+.profile h3{margin:0;font-size:.95rem}
+.profile h3 span{font-weight:400;color:#d9e6ee}
+.profile .timeline{margin-top:.25rem}
+.weight{height:73px;border-bottom:1px solid var(--axis);position:relative}
+.weight b{position:absolute;bottom:0;left:18%;width:64%;height:var(--height);
+ background:var(--mark);border-radius:3px 3px 0 0;transform-origin:bottom;
+ animation:process .48s ease both;animation-delay:var(--delay)}
+.weight em{position:absolute;bottom:calc(var(--height) + 2px);width:100%;text-align:center;font:600 .65rem ui-monospace,monospace}
+.weight>span{position:absolute;top:100%;width:100%;text-align:center;font-size:.72rem;color:#d9e6ee}
+.profile .timeline{padding-bottom:1.15rem}
+@keyframes process{
+ from{opacity:0;transform:scaleY(0)}
+ 30%{opacity:1;transform:scaleY(var(--entry-scale))}
+ to{opacity:1;transform:scaleY(1)}
+}
+@media(prefers-reduced-motion:reduce){.weight b{animation:none}}
+.arrow-row{margin:.7rem 0}
+.arrow-row p{font:600 .85rem ui-monospace,monospace}
+.arrow-track{height:23px;position:relative;border-left:1px solid #a2b1bf;
+ background:repeating-linear-gradient(to right,transparent 0 calc(25% - 1px),#526578 calc(25% - 1px) 25%)}
+.arrow{position:absolute;top:15px;left:0;width:var(--length);border-top:3px solid var(--mark)}
+.arrow.first{top:5px;border-top:2px dashed #d5e2eb;color:#d5e2eb}
+.arrow::after{content:"";position:absolute;right:0;top:-4px;width:6px;height:6px;
+ border-top:2px solid;border-right:2px solid;transform:rotate(45deg)}
+.arrow.current{color:var(--mark)}
+.scale{display:flex;justify-content:space-between;font:.72rem ui-monospace,monospace;color:#d9e6ee}
+#all{background:#101e2d;color:white;border-radius:18px;padding:clamp(.75rem,3vw,1.65rem)}
+#ranked{display:grid;gap:1px}
+.rank-row{display:grid;grid-template-columns:4.5rem minmax(0,1fr) 4.25rem;align-items:center;text-align:left;
+ min-height:44px;color:#f6faff;background:#1a2c3e;border:1px solid #50667c;font:600 .83rem ui-monospace,monospace}
+.rank-row:hover,.rank-row[aria-pressed=true]{border-color:var(--red);background:#3e2843}
+.rank-row .track{display:block;position:relative;border-top:1px solid #7890a2;margin-right:9px}
+.rank-row .dot{position:absolute;left:var(--position);top:0;transform:translate(-50%,-50%);
+ width:11px;height:11px;border:2px solid #ffc56d;border-radius:50%;background:#1a2c3e}
+.rank-row .tried{background:#ffc56d}
+#ranked .scale{margin:0 4.75rem 0 5.2rem}
+#rank-selection{min-height:3em}
+@media(max-width:420px){.weight em{font-size:.53rem}.profile{padding-inline:.3rem}}
+</style></head>
+<body><main><h1>Which steps does the optimizer remember?</h1>
+<p>Where would you put the two large gradients to make RMSProp take its smallest possible seventh step?</p>
+<div id="instrument">
+<section id="history" class="panel" aria-label="Gradient history">
+<h2>Gradient history</h2><div id="slots" class="timeline" role="group" aria-label="Gradient slots"></div><p id="slotHelp" class="muted">Select two slots to swap. Gradient 7 is fixed at 1.</p>
+
+<div class="row"><button id="undo">Undo swap</button><button id="reverse">Reverse the first six</button><button id="run" class="primary">Run history</button><span class="decay">RMSProp decay 0.5</span></div>
+</section>
+<form id="prediction" hidden><fieldset><legend>Which seventh steps will change from the first run?</legend>
+<label><input type="radio" name="optimizer" value="adagrad" required> AdaGrad</label>
+<label><input type="radio" name="optimizer" value="rmsprop"> RMSProp</label>
+<label><input type="radio" name="optimizer" value="both"> Both</label>
+<label><input type="radio" name="optimizer" value="neither"> Neither</label>
+<button>Run and compare</button></fieldset></form>
+<section id="result" hidden>
+<div id="plots">
+<h2>What remains after step 7</h2>
+<p>Each bar shows one gradient’s contribution to the final memory. Both plots use the same scale.</p>
+<div id="profiles"></div>
+<h2>How far does step 7 move?</h2>
+<p>Dashed arrows mark the first run. Solid arrows mark the latest run.</p>
+<div id="arrows"></div>
+</div>
+<p id="verdict" class="result" hidden></p>
+<details id="contributions"><summary>Inspect each gradient’s contribution to memory</summary><div id="parts"></div><div id="steps"></div></details>
+<p id="record"></p><button id="compare" hidden>Compare all 15 histories</button></section>
+</div>
+<section id="all" hidden><h2>All 15 histories, ranked by RMSProp step</h2>
+<p>Select a dot to inspect an arrangement. A filled dot marks a run you tried.</p>
+<div id="ranked" role="group" aria-label="Ranked histories"></div>
+<p id="rank-selection" role="status">Select a history to compare its steps.</p>
+<details><summary>Read the ranked results as a table</summary><div id="histories"></div></details></section>
+<details><summary>How the two update rules work</summary><p>Both start with zero memory and receive the same recorded gradients. AdaGrad adds each squared gradient to memory. RMSProp averages the previous memory and the newest squared gradient, using 0.5 for the previous memory and 0.5 for the new square. In this example, the step magnitude is the current gradient divided by the square root of memory.</p></details>
+<details id="reflection" hidden><summary>Try a new case</summary><p>Two runs have different memories. They then receive the same next three gradients. Both use a decay rate of 0.5. What fraction of the initial RMSProp memory difference remains?</p><details><summary>Show reasoning</summary><p>One eighth. Each shared gradient halves the difference.</p></details></details>
+<button id="explorer-preview" type="button" hidden>Show example history</button>
+<button id="reset">Start over</button>
+<div id="status" class="sr" role="status"></div></main>
+<script>
+const el = id => document.getElementById(id);
+const announce = message => { el('status').textContent = message; };
+function show(id, visible = true) { el(id).hidden = !visible; }
+function table(headers, rows) {
+  return '<table class="compact"><thead><tr>' + headers.map(v => '<th scope="col">'+v+'</th>').join('') +
+    '</tr></thead><tbody>' + rows.map(([first,...rest]) => '<tr><th scope="row">'+first+'</th>'+
+    rest.map(v => '<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+}
+
+const initial = [1,4,1,1,1,4];
+const decay = 0.5;
+let history, swaps, selected, reference, last, best, attempts, predicted, frozen;
+const slots = initial.map((_, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'slot';
+  b.addEventListener('click', () => choose(i));
+  el('slots').append(b);
+  return b;
+});
+el('slots').insertAdjacentHTML('beforeend','<span class="slot fixed" style="--size:25%" aria-label="Slot 7, fixed gradient 1"><strong>1</strong><i aria-hidden="true"></i><span>7</span></span>');
+const key = a => a.join(',');
+const positions = a => a.flatMap((g,i) => g === 4 ? [i+1] : []).join(' and ');
+const number = x => x.toFixed(4);
+function calculate(sequence) {
+  let sum = 0, mean = 0;
+  const rows = [...sequence,1].map((gradient,i) => {
+    const square = gradient ** 2;
+    sum += square;
+    mean = decay * mean + (1 - decay) * square;
+    return {gradient, square, sum, mean, contribution:(1 - decay) * square * decay**(6-i)};
+  });
+  return {sequence:[...sequence], rows, a:1/Math.sqrt(sum), r:1/Math.sqrt(mean)};
+}
+function paint() {
+  slots.forEach((button,i) => {
+    const gradient = history[i];
+    button.style.setProperty('--size',25*gradient+'%');
+    button.innerHTML = '<strong>'+gradient+'</strong><i aria-hidden="true"></i><span>'+(i+1)+'</span>';
+    button.setAttribute('aria-label','Slot '+(i+1)+', gradient '+history[i]);
+    button.setAttribute('aria-pressed',String(selected === i));
+  });
+  el('undo').disabled = !swaps.length || frozen;
+  el('reverse').disabled = frozen || key(history) === key([...history].reverse());
+  el('run').disabled = frozen || (last !== null && key(last.sequence) === key(history));
+  el('slotHelp').textContent = selected === null ? 'Select two slots to swap. Gradient 7 is fixed at 1.' : 'Slot '+(selected+1)+' selected. Choose a second slot.';
+}
+function changed() { show('prediction',false); paint(); }
+function choose(i) {
+  if (frozen) return;
+  if (selected === null) selected = i;
+  else {
+    if (i !== selected && history[i] !== history[selected]) {
+      swaps.push([...history]);
+      [history[i],history[selected]] = [history[selected],history[i]];
+      announce('Swapped slots '+(selected+1)+' and '+(i+1)+'.');
+    }
+    selected = null;
+  }
+  changed();
+}
+function renderPlots() {
+  const methods = [
+    {name:'AdaGrad', mark:'var(--blue-mark)', value:'a', weight:'square', note:''},
+    {name:'RMSProp', mark:'var(--amber-mark)', value:'r', weight:'contribution', note:' · Decay '+decay}
+  ];
+  // The largest possible square is 16. Use that maximum in both memory plots.
+  el('profiles').innerHTML = methods.map(({name,mark,weight,note}) =>
+    '<div class="profile" style="--mark:'+mark+'"><h3>'+name+'<span>'+note+
+    '</span></h3><div class="timeline" aria-label="Contributions by slot">'+last.rows.map((row,index) => {
+      const value = row[weight];
+      // RMSProp first adds (1 - decay) times the square, then discounts it on later steps.
+      const entryScale = weight === 'contribution' ? (1 - decay) * row.square / value : 1;
+      return '<div class="weight" style="--height:'+78*value/16+'%;--entry-scale:'+entryScale+';--delay:'+65*index+
+        'ms"><b aria-hidden="true"></b><em>'+Number(value.toFixed(3))+'</em><span>'+(index+1)+'</span></div>';
+    }).join('')+'</div></div>'
+  ).join('');
+  el('arrows').innerHTML = methods.map(({name,mark,value}) =>
+    '<div class="arrow-row" style="--mark:'+mark+'"><p>'+name+' · First '+number(reference[value])+
+    ' · Latest '+number(last[value])+'</p><div class="arrow-track" aria-hidden="true">'+
+    '<i class="arrow first" style="--length:'+100*reference[value]+'%"></i>'+
+    '<i class="arrow current" style="--length:'+100*last[value]+'%"></i></div></div>'
+  ).join('')+'<div class="scale"><span>0</span><span>0.25</span><span>0.50</span><span>0.75</span><span>1.00</span></div>';
+}
+function renderRun(guess) {
+  last = calculate(history);
+  if (!reference) reference = last;
+  attempts.add(key(history));
+  if (!best || last.r < best.r) best = last;
+  renderPlots();
+  el('steps').innerHTML = table(['Method','First run','Current run','Change'],[
+    ['AdaGrad',number(reference.a),number(last.a),((last.a/reference.a-1)*100).toFixed(1)+'%'],
+    ['RMSProp',number(reference.r),number(last.r),((last.r/reference.r-1)*100).toFixed(1)+'%']
+  ]);
+  el('parts').innerHTML = table(['Slot','Gradient','AdaGrad memory','RMSProp memory','Contribution to final RMSProp memory'],
+    last.rows.map((r,i) => [i+1,r.gradient,r.sum,number(r.mean),number(r.contribution)]));
+  show('verdict', Boolean(guess));
+  if (guess) {
+    const changes = Math.abs(last.r-reference.r)>1e-12;
+    el('verdict').textContent = (guess === (changes?'rmsprop':'neither')?'Your prediction holds. ':'') +
+      (changes?'The RMSProp step changed. ':'Both steps stayed the same for these two orders. ') +
+      'AdaGrad adds the same squares in either order.';
+    show('verdict');
+  }
+  el('record').textContent = 'Smallest RMSProp step you found: '+number(best.r)+' with large gradients in slots '+positions(best.sequence)+'.';
+  show('result'); show('compare',attempts.size>1); show('reflection',attempts.size>1);
+  announce('Run complete. AdaGrad '+number(last.a)+'. RMSProp '+number(last.r)+'.');
+  paint();
+}
+el('run').onclick = () => {
+  if (reference && !predicted) { show('prediction'); el('prediction').querySelector('input').focus(); } else renderRun();
+};
+el('prediction').onsubmit = e => {
+  e.preventDefault();
+  predicted = true;
+  renderRun(new FormData(e.currentTarget).get('optimizer'));
+  show('prediction',false);
+  el('verdict').tabIndex = -1;
+  el('verdict').focus();
+};
+el('undo').onclick = () => { history = swaps.pop(); selected = null; changed(); };
+el('reverse').onclick = () => { swaps.push([...history]); history.reverse(); selected = null; changed(); };
+function allHistories() {
+  const rows = [];
+  for (let i=0;i<6;i++) for (let j=i+1;j<6;j++) {
+    const a = Array(6).fill(1); a[i]=a[j]=4;
+    rows.push(calculate(a));
+  }
+  return rows.sort((a,b) => a.r-b.r);
+}
+el('compare').onclick = () => {
+  const rows = allHistories();
+  frozen = true;
+  slots.forEach(b => b.disabled = true);
+  el('compare').disabled = true;
+  const ranked = el('ranked');
+  ranked.innerHTML = '<div class="scale" aria-hidden="true"><span>0</span><span>0.5</span><span>1.0</span></div>';
+  el('rank-selection').textContent = 'Select a history to compare its steps.';
+  const buttons = rows.map((run,index) => {
+    const largeSlots = positions(run.sequence);
+    const tried = attempts.has(key(run.sequence));
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'rank-row';
+    button.setAttribute('aria-pressed','false');
+    button.setAttribute('aria-label','Slots '+largeSlots+', RMSProp '+number(run.r)+
+      (tried?', you tried this':'')+(index===0?', smallest step':''));
+    button.innerHTML = '<span>Slots '+largeSlots.replace(' and ',' + ')+'</span>'+
+      '<span class="track" aria-hidden="true"><i class="dot'+(tried?' tried':'')+
+      '" style="--position:'+100*run.r+'%"></i></span><span>'+number(run.r)+'</span>';
+    button.onclick = () => {
+      buttons.forEach(other => other.setAttribute('aria-pressed',String(other === button)));
+      el('rank-selection').textContent = 'Large gradients in slots '+largeSlots+'. AdaGrad '+number(run.a)+
+        '. RMSProp '+number(run.r)+'.'+(index===0?' This is the smallest RMSProp step.':'');
+    };
+    ranked.append(button);
+    return button;
+  });
+  el('histories').innerHTML = table(['Large gradients in slots','AdaGrad','RMSProp','Record'],
+    rows.map((r,i) => [positions(r.sequence),number(r.a),number(r.r),[
+      i===0?'Smallest RMSProp step':'',attempts.has(key(r.sequence))?'You tried this':''
+    ].filter(Boolean).join('. ')]));
+  show('all'); paint(); buttons[0].focus(); announce('All 15 histories revealed. Your record is frozen.');
+};
+function reset() {
+  history=[...initial]; swaps=[]; selected=reference=last=best=null;
+  attempts=new Set(); predicted=frozen=false; el('prediction').reset();
+  ['prediction','result','all','reflection','verdict'].forEach(id => show(id,false));
+  slots.forEach(b => b.disabled=false); el('compare').disabled=false;
+  el('contributions').open = false;
+  announce(''); paint();
+}
+el('reset').onclick = reset;
+el('explorer-preview').onclick = () => {
+  if (last) return;
+  renderRun();
+};
+reset();
+
+{
+  const histories = allHistories();
+  const reversed = calculate([...initial].reverse());
+  const first = calculate(initial);
+  const historiesOK = histories.length === 15 &&
+    histories.every(run => run.a === 1 / Math.sqrt(37) &&
+      run.rows.reduce((total, row) => total + row.contribution, 0) === run.rows.at(-1).mean);
+  document.body.dataset.checkOrder = historiesOK && first.a === reversed.a && first.r !== reversed.r ? 'ok' : 'FAIL';
+  document.body.dataset.checkMinimum = positions(histories[0].sequence) === '5 and 6' &&
+    histories[0].r.toFixed(3) === '0.389' && histories[0].r < histories[1].r ? 'ok' : 'FAIL';
+}
+</script></body></html>

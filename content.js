@@ -15,18 +15,18 @@ window.SITE = {
 
   projects: [
     {
+      title: "AI+D program explorer",
+      blurb: "A scrolling map of the five MicroMasters courses: modules, units, lectures and the ideas each course carries into the next. Every unit opens a live widget, game or unit summary in place.",
+      live: "program-explorer/",
+      code: "",
+      tags: ["curriculum", "widgets"]
+    },
+    {
       title: "AI Arcade",
       blurb: "Short browser games, each built around one idea from probability, deep learning, or language models.",
       live: "https://codey-m.github.io/ai-arcade/",
       code: "https://github.com/codey-m/ai-arcade",
       tags: ["games", "JavaScript"]
-    },
-    {
-      title: "Deep Learning and Generative Models",
-      blurb: "Interactive widgets, unit openers, and unit summaries for MIT's Deep Learning and Generative Models course (6.7960x).",
-      live: "https://codey-m.github.io/deep_learning/widgets/unit-summary-organize-its-inputs.html",
-      code: "https://github.com/codey-m/deep_learning",
-      tags: ["widgets", "deep learning"]
     },
     {
       title: "Arithmix",

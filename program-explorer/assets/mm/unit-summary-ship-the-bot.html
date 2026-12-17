@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What does it take to ship the bot?</title>
+<style>
+  *,*::before,*::after{box-sizing:border-box}
+  :root{--ink:#1d292b;--muted:#5a676a;--line:#cfd7d5;--paper:#f7f8f5;--a:#a31f34;--b:#245a7a;--grey:#7b8785;--bad:#7d2a33;
+        --pretrain:#654c91;--pretrain-w:#f1ecf8;--adapt:#9a5b00;--adapt-w:#fff2dc;--rephrase:#8e3b74;--rephrase-w:#f6eaf2;--measure:#3b7a3a;--measure-w:#ebf4e8;--score:#1b6d74;--score-w:#e3f2f3;--serve:#245a7a;--serve-w:#e4eef5}
+  body{margin:0;padding:18px 16px 26px;background:var(--paper);color:var(--ink);font:16px/1.45 Arial,Helvetica,sans-serif}
+  main{max-width:840px;margin:auto}
+  button{font:inherit;cursor:pointer}button:disabled{cursor:default;opacity:.45}
+  button:focus-visible,h2:focus-visible{outline:3px solid #176ca5;outline-offset:3px}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  [hidden]{display:none!important}
+  [data-tone="pretrain"]{--tone:var(--pretrain);--wash:var(--pretrain-w)}
+  [data-tone="adapt"]{--tone:var(--adapt);--wash:var(--adapt-w)}
+  [data-tone="rephrase"]{--tone:var(--rephrase);--wash:var(--rephrase-w)}
+  [data-tone="measure"]{--tone:var(--measure);--wash:var(--measure-w)}
+  [data-tone="score"]{--tone:var(--score);--wash:var(--score-w)}
+  [data-tone="serve"]{--tone:var(--serve);--wash:var(--serve-w)}
+  .eyebrow{margin:0 0 3px;color:var(--a);font-size:12px;font-weight:700;letter-spacing:.11em;text-transform:uppercase}
+  h1{margin:0 0 14px;font:500 clamp(28px,5vw,38px)/1.1 Georgia,"Times New Roman",serif}
+
+  .steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;margin-bottom:12px}
+  .step{display:grid;justify-items:center;gap:1px;padding:7px 4px;border:1px solid var(--line);border-top:4px solid var(--tone);border-radius:4px;background:#fff;color:#4a5659;font-size:14px}
+  .step b{font:700 12px "Courier New",monospace;color:var(--tone)}
+  .step[aria-selected="true"]{background:var(--wash);border-color:var(--tone);color:var(--ink);font-weight:700}
+
+  .stage{padding:20px 20px 18px;border:1px solid var(--line);border-top:5px solid var(--tone);border-radius:8px;background:#fff}
+  h2{margin:0 0 12px;font:500 clamp(24px,4.4vw,31px)/1.2 Georgia,serif}
+  .dag{margin:8px 0 0;color:var(--muted);font-size:13px}
+  .changed{margin:4px 0 14px;padding:12px 14px;border-left:5px solid var(--tone);background:var(--wash);font:18px/1.42 Georgia,"Times New Roman",serif}
+  .changed b{display:block;margin-bottom:2px;color:var(--tone);font:700 12px Arial,sans-serif;letter-spacing:.07em;text-transform:uppercase}
+  .go{min-height:44px;margin-top:10px;padding:8px 14px;border:2px solid var(--tone);border-radius:6px;background:var(--tone);color:#fff;font-weight:700}
+  .go[aria-pressed="true"]{background:#fff;color:var(--ink)}
+  .pager{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}
+  .pager button{min-height:46px;padding:8px 14px;border:1px solid #8a9694;border-radius:6px;background:#fff;color:var(--ink);font-size:15px}
+  .pcount{color:var(--muted);font:13px "Courier New",monospace}
+  .track{position:relative;height:22px;border-radius:4px;background:#eef1f0}
+  .fill{position:absolute;inset:0 auto 0 0;border-radius:4px;background:var(--tone);transition:width .35s ease}
+  .flow{display:block;width:100%;max-width:620px;margin:auto;font:22px Arial,sans-serif;color:var(--ink)}
+  .flow text{fill:currentColor;text-anchor:middle}
+  .flow .route{fill:none;stroke:currentColor;stroke-width:2;marker-end:url(#flow-arrow)}
+  .flow .box{fill:var(--wash);stroke:var(--tone);stroke-width:2}
+  .flow .frozen{fill:#f2f4f3;stroke:var(--muted)}
+  .flow .shape{font-size:20px}
+  .flow .width-mark{stroke:var(--tone);stroke-width:5;stroke-linecap:round}
+  .flow-note{margin:2px 0 8px;color:var(--muted);font-size:14px}
+  .adapt-settings{margin-top:10px;padding:8px 10px;background:#f6f8fa;border:1px solid #d0d7de;border-radius:4px;overflow-wrap:anywhere}
+  .adapt-settings code{color:#1f2328}
+  .adapt-settings .code-function{color:#8250df}
+  .adapt-settings .code-argument{color:#953800}
+  .adapt-settings .code-number{color:#0550ae}
+  .adapt-settings select{font:inherit;background:#fff;border:1px solid #aab5c0;border-radius:3px}
+  .adapt-settings p{margin:6px 0 0;font-size:13px}
+  .counts{margin:0;font-variant-numeric:tabular-nums}
+  select:focus-visible{outline:3px solid #176ca5;outline-offset:3px}
+  @media(max-width:640px){
+    body{padding:12px 8px 22px}.stage{padding:15px 11px}
+    .changed{font-size:16px}
+    .step{font-size:12px;padding:6px 2px}
+  }
+  @media(prefers-reduced-motion:reduce){.fill{transition:none}}
+  .losses{width:100%;border-collapse:collapse}
+  .losses caption{text-align:left;margin-bottom:6px;color:var(--muted);font-size:14px}
+  .losses th,.losses td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--line)}
+  .losses .focus-row{background:var(--wash)}
+  .weight-view{margin:12px 0}
+  .weight-view .track{margin:6px 0}
+  .weight-view .fill{--c:var(--tone)}
+  .weight-view p{margin:4px 0}
+
+  .context{margin:0 0 14px;color:var(--muted)}
+  .example{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:var(--paper)}
+  .example+ .example,.example+ .comparison,.comparison+ .example,.training-data+ .example{margin-top:8px}
+  .example blockquote{margin:2px 0 0;font:17px/1.4 Georgia,serif;overflow-wrap:anywhere}
+  blockquote + .example-label{margin-top:8px}
+  .example-label{display:block;font-size:12px;font-weight:700}
+  .comparison{margin-top:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .comparison .example{margin:0}
+  .training-data{margin:0;padding:10px 12px;border:1px solid var(--line);border-radius:4px;background:var(--paper)}
+  .training-data code{display:block;margin-top:3px;overflow-wrap:anywhere}
+  .score-readout{margin:8px 0 0;font-size:13px;color:var(--muted)}
+  @media(max-width:470px){.comparison{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Unit 2 synthesis</p>
+  <h1>What does it take to ship the bot?</h1>
+  <nav class="steps" role="tablist" aria-label="Six steps">
+    <button class="step" role="tab" id="tab-1" aria-controls="stage-1" data-tone="pretrain"><b>1</b>Pretrain</button>
+    <button class="step" role="tab" id="tab-2" aria-controls="stage-2" data-tone="adapt"><b>2</b>Adapt</button>
+    <button class="step" role="tab" id="tab-3" aria-controls="stage-3" data-tone="rephrase"><b>3</b>Rephrase</button>
+    <button class="step" role="tab" id="tab-4" aria-controls="stage-4" data-tone="measure"><b>4</b>Measure</button>
+    <button class="step" role="tab" id="tab-5" aria-controls="stage-5" data-tone="score"><b>5</b>Score</button>
+    <button class="step" role="tab" id="tab-6" aria-controls="stage-6" data-tone="serve"><b>6</b>Serve</button>
+  </nav>
+
+  
+  <section class="stage" id="stage-1" role="tabpanel" aria-labelledby="tab-1" data-tone="pretrain">
+    <h2 tabindex="-1">What does pretraining give the next customer?</h2>
+    <p class="context">This request is worded differently from the 2,000 training chats.</p>
+    <figure class="example">
+      <figcaption class="example-label">Customer</figcaption>
+      <blockquote>I bought this three weeks ago. Can I still send it back?</blockquote>
+    </figure>
+    <figure class="example">
+      <figcaption class="example-label" id="p-model">Bot trained from scratch</figcaption>
+      <blockquote id="p-reply">Send this back back to orders orders.</blockquote>
+    </figure>
+    <button type="button" class="go" id="p-go" aria-pressed="false">Start from a pretrained model</button>
+    <p class="changed" id="p-changed" hidden><b>What changed</b>The support chats stayed the same. The pretrained bot started with language patterns learned from a much larger corpus, helping it handle the unfamiliar wording in this example.</p>
+    <div class="sr-only" id="p-status" role="status" aria-live="polite"></div>
+    <p class="dag">Illustrative replies.</p>
+  </section>
+
+  
+  <section class="stage" id="stage-2" role="tabpanel" aria-labelledby="tab-2" data-tone="adapt" hidden>
+    <h2 tabindex="-1">How can the bot adapt while keeping W fixed?</h2>
+    <p class="context">W is one illustrative weight matrix from the pretrained bot. Full fine-tuning can change all its values.</p>
+    <svg class="flow" viewBox="0 0 520 196" role="img" aria-labelledby="a-title" aria-describedby="a-description">
+      <title id="a-title">Paths from the layer input to its output</title>
+      <desc id="a-description">Input x goes through trainable W to the output.</desc>
+      <defs><marker id="flow-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#1d292b"/></marker></defs>
+      <text x="33" y="52">x</text>
+      <path class="route" d="M52 45H184"/>
+      <rect class="box" id="a-w" x="184" y="8" width="140" height="74" rx="5"/>
+      <text x="254" y="31">W</text>
+      <text class="shape" x="254" y="52">4,096 × 4,096</text>
+      <text class="shape" id="a-w-state" x="254" y="74">Trainable</text>
+      <path class="route" d="M324 45H381"/>
+      <path class="route" d="M417 45H450"/>
+      <text x="484" y="52">Output</text>
+      <path id="a-base-link" d="M379 45H419" stroke="#1d292b" stroke-width="2"/>
+      <g id="a-branch" hidden>
+        <path class="route" d="M87 45V139H117"/>
+        <rect class="box" x="117" y="115" width="59" height="48" rx="5"/>
+        <text x="146" y="146">A</text>
+        <path class="route" d="M176 139H277"/>
+        <line class="width-mark" id="a-width" x1="221" x2="221" y1="133" y2="145"/>
+        <text class="shape" id="a-width-label" x="225" y="187">16 values</text>
+        <rect class="box" x="277" y="115" width="59" height="48" rx="5"/>
+        <text x="306" y="146">B</text>
+        <path class="route" d="M336 139H399V64"/>
+        <circle class="box" cx="399" cy="45" r="18"/>
+        <text x="399" y="52">+</text>
+      </g>
+    </svg>
+    <p class="flow-note" id="a-path-note">W transforms the input x into the layer’s output.</p>
+    <p class="counts" id="a-counts"><b>Trainable values</b> <span>16,777,216 in W</span></p>
+    <button type="button" class="go" id="a-go" aria-pressed="false">Add a LoRA adapter</button>
+    <div class="adapt-settings" id="a-settings" hidden>
+      <code><span class="code-function">LoraConfig</span>(<span class="code-argument">r</span>=<select class="code-number" id="a-rank" aria-label="LoRA rank"><option>4</option><option selected>16</option><option>64</option></select>, <span class="code-argument">lora_alpha</span>=<span class="code-number">32</span>)</code>
+      <p>Lab 2 uses rank 16. Its configuration scales the adapter output by alpha divided by rank before addition.</p>
+    </div>
+    <p class="changed" id="a-changed" hidden><b>What changed</b>W still supplies the original output. Training changes only A and B, which learn an adjustment to add to it.</p>
+    <div class="sr-only" id="a-status" role="status" aria-live="polite"></div>
+  </section>
+
+  
+  <section class="stage" id="stage-3" role="tabpanel" aria-labelledby="tab-3" data-tone="rephrase" hidden>
+    <h2 tabindex="-1">Would you let this bot suggest a refund code?</h2>
+    <p class="context">The bot can explain code R7. An agent asks for the code that goes with an approved refund.</p>
+    <figure class="training-data">
+      <figcaption class="example-label">Fine-tuning examples</figcaption>
+      <code>Code R7 means the refund is approved.</code>
+      <code id="r-added" hidden>Approved refunds use code R7.</code>
+    </figure>
+    <figure class="example">
+      <figcaption class="example-label">Agent’s held-out question</figcaption>
+      <blockquote>A refund just cleared. Which code should I enter?</blockquote>
+    </figure>
+    <figure class="example">
+      <figcaption class="example-label">Bot</figcaption>
+      <blockquote id="r-reply">Code R2.</blockquote>
+    </figure>
+    <button type="button" class="go" id="r-go" aria-pressed="false">Add a reverse-direction example</button>
+    <p class="changed" id="r-changed" hidden><b>What changed</b>The new sentence teaches the mapping from approval to code. The same held-out question checks whether the bot can use that mapping in different words.</p>
+    <div class="sr-only" id="r-status" role="status" aria-live="polite"></div>
+    <p class="dag">Illustrative replies.</p>
+  </section>
+
+  
+  <section class="stage" id="stage-4" role="tabpanel" aria-labelledby="tab-4" data-tone="measure" hidden>
+    <h2 tabindex="-1">Would you keep Bot 3 on the shortlist?</h2>
+    <table class="losses">
+      <caption>Held-out loss in the lecture’s example</caption>
+      <thead><tr><th scope="col">Bot</th><th scope="col">Loss (bits per example)</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">1</th><td>10</td></tr>
+        <tr><th scope="row">2</th><td>12</td></tr>
+        <tr class="focus-row"><th scope="row">3</th><td>11</td></tr>
+      </tbody>
+    </table>
+    <button type="button" class="go" id="m-go" aria-pressed="false">Compare what customers receive</button>
+    <div class="comparison" id="m-evidence" hidden>
+      <figure class="example">
+        <figcaption class="example-label">50% · Draw from Bot 1, such as this reply</figcaption>
+        <blockquote>Start your return from Orders within 30 days of purchase.</blockquote>
+      </figure>
+      <figure class="example">
+        <figcaption class="example-label">50% of Bot 3’s outputs are this reply</figcaption>
+        <blockquote><code>xxxxx</code></blockquote>
+      </figure>
+    </div>
+    <p class="changed" id="m-changed" hidden><b>What changed</b>Looking at what the bot sends changes the comparison. Bot 3 ranks ahead of Bot 2 on held-out loss and sends nonsense half the time.</p>
+    <div class="sr-only" id="m-status" role="status" aria-live="polite"></div>
+  </section>
+
+  
+  <section class="stage" id="stage-5" role="tabpanel" aria-labelledby="tab-5" data-tone="score" hidden>
+    <h2 tabindex="-1">Could you start a return with this answer?</h2>
+    <figure class="example">
+      <figcaption class="example-label">Customer</figcaption>
+      <blockquote>I bought this three weeks ago. Can I return it? How do I start?</blockquote>
+    </figure>
+    <figure class="example">
+      <figcaption class="example-label">Bot’s reply</figcaption>
+      <blockquote id="s-reply">Within 30 days of purchase.</blockquote>
+      <p class="score-readout" id="s-precision"></p>
+      <p class="score-readout" id="s-recall"></p>
+      <button type="button" class="go" id="s-go" aria-pressed="false">Add the missing instruction</button>
+    </figure>
+    <p class="dag">Word overlap uses the support team’s ten-word reference reply.</p>
+    <p class="changed" id="s-changed" hidden><b>What changed</b>Precision stays perfect and recall rises. The customer now knows to open Orders to start the return.</p>
+    <div class="sr-only" id="s-status" role="status" aria-live="polite"></div>
+  </section>
+
+  
+  <section class="stage" id="stage-6" role="tabpanel" aria-labelledby="tab-6" data-tone="serve" hidden>
+
+      <h2 tabindex="-1">Would you ship the 8-bit bot?</h2>
+      <p class="context">In this batch-one estimate, the GPU reads the weights for each new token.</p>
+      <div class="weight-view">
+        <p><b>Weight data per token</b> <span id="v-bytes"></span></p>
+        <div class="track" aria-hidden="true"><div class="fill" id="v-fill"></div></div>
+        <p>Ideal weight-read time at 3.35 TB/s <b id="v-time"></b></p>
+      </div>
+      <button type="button" class="go" id="v-go" aria-pressed="false">Store weights in 8 bits</button>
+      <p class="changed" id="v-changed" hidden><b>What changed</b>Estimated weight-read time fell from 4.8 to 2.4 ms. Before shipping, measure actual response time and check the quantized bot’s replies against the return policy.</p>
+      <p class="dag">Illustrative 8-billion-parameter model at the lecture’s H100 bandwidth. Activations keep their original precision.</p>
+      <div class="sr-only" id="v-status" role="status" aria-live="polite"></div>
+  </section>
+
+  <nav class="pager" aria-label="Steps">
+    <button type="button" id="prev">← Previous</button>
+    <span class="pcount" id="pcount">1 of 6</span>
+    <button type="button" id="next"><span id="next-label">Next: Adapt </span>→</button>
+  </nav>
+</main>
+<script>
+(function(){
+  "use strict";
+  var $=function(id){return document.getElementById(id)};
+  function wireComparison(key, update) {
+    var button = $(key + "-go");
+    button.addEventListener("click", function () {
+      var active = button.getAttribute("aria-pressed") === "false";
+      button.setAttribute("aria-pressed", String(active));
+      $(key + "-changed").hidden = !active;
+      update(active);
+    });
+  }
+
+  /* 1 · Pretrain: the support chats and test request stay fixed. */
+  wireComparison("p", function (pretrained) {
+    var model = pretrained ? "Pretrained bot, then fine-tuned" : "Bot trained from scratch";
+    var reply = pretrained
+      ? "Yes. Start your return from Orders within 30 days of purchase."
+      : "Send this back back to orders orders.";
+    $("p-model").textContent = model;
+    $("p-reply").textContent = reply;
+    $("p-status").textContent = model + " replies: " + reply;
+  });
+
+  /* 2 · Adapt: only the middle activation width varies with rank. */
+  var matrixWidth = 4096;
+  var adapterButton = $("a-go");
+  var rankSelect = $("a-rank");
+
+  function updateAdapter() {
+    var active = adapterButton.getAttribute("aria-pressed") === "true";
+    var rank = Number(rankSelect.value);
+    var values = active ? 2 * matrixWidth * rank : matrixWidth ** 2;
+    var count = values.toLocaleString("en-US") + (active ? " in A and B" : " in W");
+    var path = active
+      ? "Frozen W still transforms x. In parallel, A maps x to " + rank + " values and B maps them back to 4,096. The scaled adjustment is added to W’s output."
+      : "Trainable W transforms the input x into the layer’s output.";
+
+    $("a-branch").toggleAttribute("hidden", !active);
+    $("a-base-link").toggleAttribute("hidden", active);
+    $("a-w").classList.toggle("frozen", active);
+    $("a-w-state").textContent = active ? "Frozen" : "Trainable";
+    $("a-settings").hidden = !active;
+    $("a-path-note").textContent = path;
+    $("a-description").textContent = path;
+    $("a-counts").querySelector("span").textContent = count;
+    $("a-width-label").textContent = rank + " values";
+    var halfWidth = 4 + rank / 4;
+    $("a-width").setAttribute("y1", 139 - halfWidth);
+    $("a-width").setAttribute("y2", 139 + halfWidth);
+    $("a-status").textContent = path + " Trainable values: " + count + ".";
+  }
+
+  wireComparison("a", updateAdapter);
+  rankSelect.addEventListener("change", updateAdapter);
+
+  /* 3 · Rephrase: the held-out probe stays fixed. */
+  wireComparison("r", function (added) {
+    var reply = added ? "Code R7." : "Code R2.";
+    $("r-added").hidden = !added;
+    $("r-reply").textContent = reply;
+    $("r-status").textContent = (added ? "Reverse example added. " : "Reverse example removed. ") + "The bot replies: " + reply;
+  });
+
+  /* 4 · Measure: the three held-out losses stay fixed. */
+  wireComparison("m", function (comparing) {
+    $("m-evidence").hidden = !comparing;
+    $("m-status").textContent = comparing
+      ? "Half of Bot 3’s outputs come from Bot 1. The other half are the fixed nonsense reply."
+      : "Showing the held-out losses.";
+  });
+
+  /* 5 · Score: clipped word overlap against the policy reference. */
+  var policyReply = "Start your return from Orders within 30 days of purchase.";
+  var shortReply = $("s-reply").textContent;
+
+  function words(text) {
+    return text.toLowerCase().match(/[a-z0-9]+/g);
+  }
+
+  function scoreReply(reply, announce) {
+    var reference = words(policyReply);
+    var candidate = words(reply);
+    var unmatched = reference.slice();
+    var matches = 0;
+    candidate.forEach(function (word) {
+      var index = unmatched.indexOf(word);
+      if (index !== -1) {
+        unmatched.splice(index, 1);
+        matches++;
+      }
+    });
+    $("s-reply").textContent = reply;
+    $("s-precision").textContent = "Word precision · " + matches + " of " + candidate.length + " reply words match";
+    $("s-recall").textContent = "Word recall · " + matches + " of " + reference.length + " reference words match";
+    if (announce) {
+      $("s-status").textContent = reply + " " + $("s-precision").textContent + ". " + $("s-recall").textContent + ".";
+    }
+  }
+
+  wireComparison("s", function (complete) {
+    scoreReply(complete ? policyReply : shortReply, true);
+  });
+  scoreReply(shortReply, false);
+
+  /* 6 · Serve: weight traffic during batch-one decoding (2.5). */
+  var params = 8e9;
+  var bandwidth = 3.35e12;
+
+  function showWeightTraffic(bytesPerWeight, announce) {
+    var bytes = params * bytesPerWeight;
+    var milliseconds = (1000 * bytes / bandwidth).toFixed(1);
+    var gigabytes = bytes / 1e9;
+    $("v-bytes").textContent = gigabytes + " GB";
+    $("v-time").textContent = milliseconds + " ms";
+    $("v-fill").style.width = 100 * bytesPerWeight / 2 + "%";
+    if (announce) {
+      $("v-status").textContent = gigabytes + " gigabytes per token. Ideal weight-read time " + milliseconds + " milliseconds.";
+    }
+  }
+
+  wireComparison("v", function (quantized) {
+    showWeightTraffic(quantized ? 1 : 2, true);
+  });
+  showWeightTraffic(2, false);
+
+  /* navigation */
+  var tabs=Array.from(document.querySelectorAll(".step")),panels=Array.from(document.querySelectorAll(".stage")),cur=0;
+  var names=["Pretrain","Adapt","Rephrase","Measure","Score","Serve"];
+  function show(i,focus){cur=i;tabs.forEach(function(t,n){t.setAttribute("aria-selected",String(n===i));t.tabIndex=n===i?0:-1});panels.forEach(function(p,n){p.hidden=n!==i});
+    $("prev").disabled=i===0;$("next").disabled=i===panels.length-1;$("next-label").textContent=names[i+1]?"Next: "+names[i+1]+" ":"";$("pcount").textContent=(i+1)+" of "+panels.length;
+    if(focus)panels[i].querySelector("h2").focus()}
+  tabs.forEach(function(t,i){t.addEventListener("click",function(){show(i,false)});t.addEventListener("keydown",function(e){var j=null;if(e.key==="ArrowRight")j=(i+1)%tabs.length;if(e.key==="ArrowLeft")j=(i+tabs.length-1)%tabs.length;if(e.key==="Home")j=0;if(e.key==="End")j=tabs.length-1;if(j!==null){e.preventDefault();show(j,false);tabs[j].focus()}})});
+  $("prev").addEventListener("click",function(){show(cur-1,true)});$("next").addEventListener("click",function(){show(cur+1,true)});
+  show(0,false);
+})();
+</script>
+</body>
+</html>
