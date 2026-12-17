@@ -295,7 +295,7 @@ function courseBlock(id){
   <div class="cbar"><div class="wrap"><small>Term ${c.term} · ${esc(c.number)}</small><h2>${esc(c.name)}</h2><span class="mnow" data-course="${c.id}"></span><a href="#program">↑ Program</a></div></div>
   <div class="cintro"><div class="wrap"><p>${esc(c.summary)}</p><div class="chips">${c.outcomes.map(o=>`<span class="chip">${esc(o)}</span>`).join('')}</div>
    <div class="mods">${c.modules.map((m,i)=>`<a href="#${c.id}-${m.id}"><small>Module ${i+1} · weeks ${esc(m.weeks)}</small><b>${esc(m.short||m.title)}</b></a>`).join('')}</div></div></div>
-  ${c.modules.map((m,i)=>`<section class="module"><header class="mhead" id="${c.id}-${m.id}" data-course="${c.id}" data-mlabel="Module ${i+1} · ${esc(m.short||m.title)}"><div class="wrap"><span class="num" aria-hidden="true">${i+1}</span><small>Module ${i+1} · weeks ${esc(m.weeks)}</small><h3>${esc(m.title)}</h3><p>${esc(m.line)}</p>
+  ${c.modules.map((m,i)=>`<section class="module"><header class="mhead" id="${c.id}-${m.id}" data-course="${c.id}" data-mlabel="Module ${i+1} · ${esc(m.short||m.title)}"><div class="wrap"><small>Module ${i+1} · weeks ${esc(m.weeks)}</small><h3>${esc(m.title)}</h3><p>${esc(m.line)}</p>
    <div class="chips">${m.ideas.map(idea).join('')}</div></div></header>
    <div class="wrap">${m.units.map((u,ui)=>unitBlock(c,m,u,ui)).join('')}${usesOf(c.id+'-'+m.id)}</div></section>`).join('')}</section>`;
 }
