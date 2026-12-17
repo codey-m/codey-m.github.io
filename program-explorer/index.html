@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -107,13 +107,8 @@ a{color:inherit}
 .mhead .chip{border:1px solid var(--line);border-radius:6px;background:var(--card);padding:5px 10px}
 .mhead .bridge{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;text-decoration:none;border-left:3px solid var(--bc)}
 .bridge small{color:var(--soft);font-size:12px}
-.bridge:hover,.use:hover{border-color:var(--bc)}
-.uses{margin-top:16px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:12px}
-.uses h4{grid-column:1/-1;font:600 17px Outfit,system-ui,sans-serif}
-.use{display:block;border:1px solid var(--line);border-top:3px solid var(--bc);border-radius:6px;padding:12px 14px;text-decoration:none;font-size:15px}
-.use small{display:block;font-size:13px;color:var(--soft);margin-bottom:4px}
-.use b{display:block;font:600 17px/1.25 Outfit,system-ui,sans-serif;margin-bottom:5px}
-.use:hover b,.bridge:hover{text-decoration:underline;text-underline-offset:3px}
+.bridge:hover{border-color:var(--bc)}
+.bridge:hover{text-decoration:underline;text-underline-offset:3px}
 
 /* Unit */
 .unit{margin-top:16px;padding:20px 22px;border-radius:8px;background:var(--card);border-left:3px solid var(--cc);scroll-margin-top:calc(var(--bar) + 8px)}
@@ -254,17 +249,6 @@ function unitBlock(c,m,u,ui){
    <div class="cap">${ico(e.a.method).replace('class="ico"','class="ico sm"')}<b>${esc(e.a.title)}</b><em>Open</em></div></button>`:'<p class="none">Taught through its lectures and problem set.</p>'}</div></div>
   <div class="slot"></div></article>`;
 }
-/* Use the destination's concept record for both directions of each link. */
-const applications = new Map();
-for (const c of D.courses) {
-  for (const [index, module] of c.modules.entries()) {
-    for (const concept of module.ideas) {
-      if (!concept.from) continue;
-      if (!applications.has(concept.from)) applications.set(concept.from, []);
-      applications.get(concept.from).push({c, module, index, concept});
-    }
-  }
-}
 function idea(concept) {
   if (typeof concept === 'string') return `<span class="chip">${esc(concept)}</span>`;
   const [sourceId, moduleId] = concept.from.split('-');
@@ -275,19 +259,6 @@ function idea(concept) {
     aria-label="${esc(label)}" title="${esc(label)}">${esc(concept.t)}
     <small>From ${esc(source.short)} · M${number}</small></a>`;
 }
-function usesOf(key) {
-  const uses = applications.get(key);
-  if (!uses) return '';
-  return `<nav class="uses" aria-label="Applications of this module">
-    <h4>Where you’ll use ${uses.length === 1 ? "this idea" : "these ideas"}</h4>
-    ${uses.map(({c,module,index,concept}) => `
-      <a class="use" style="--bc:${col(c.id)}" href="#${c.id}-${module.id}">
-        <small>Term ${c.term} · ${esc(c.short)} · Module ${index+1}</small>
-        <b>${esc(concept.on)} → ${esc(concept.t)}</b>
-        ${esc(concept.detail)}
-      </a>`).join('')}
-  </nav>`;
-}
 function courseBlock(id){
  const c=course(id),p=info(id);
  if(!c)return `<section class="course" id="${id}" style="--cc:${col(id)}"><div class="cbar"><div class="wrap"><small>${esc(p.number)}</small><b>${esc(p.short)}</b></div></div><div class="wrap pending">Coming in the next pass of this explorer.</div></section>`;
@@ -297,7 +268,7 @@ function courseBlock(id){
    <div class="mods">${c.modules.map((m,i)=>`<a href="#${c.id}-${m.id}"><small>Module ${i+1} · weeks ${esc(m.weeks)}</small><b>${esc(m.short||m.title)}</b></a>`).join('')}</div></div></div>
   ${c.modules.map((m,i)=>`<section class="module"><header class="mhead" id="${c.id}-${m.id}" data-course="${c.id}" data-mlabel="Module ${i+1} · ${esc(m.short||m.title)}"><div class="wrap"><small>Module ${i+1} · weeks ${esc(m.weeks)}</small><h3>${esc(m.title)}</h3><p>${esc(m.line)}</p>
    <div class="chips">${m.ideas.map(idea).join('')}</div></div></header>
-   <div class="wrap">${m.units.map((u,ui)=>unitBlock(c,m,u,ui)).join('')}${usesOf(c.id+'-'+m.id)}</div></section>`).join('')}</section>`;
+   <div class="wrap">${m.units.map((u,ui)=>unitBlock(c,m,u,ui)).join('')}</div></section>`).join('')}</section>`;
 }
 $('#view').innerHTML=program()+ORDER.flatMap(o=>o[1]).map(courseBlock).join('')+`<footer class="wrap"><a href="#program">↑ Back to ${esc(D.program.title)}</a></footer>`;
 
